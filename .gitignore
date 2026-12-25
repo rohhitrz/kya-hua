@@ -1,0 +1,14 @@
+node_modules
+.next
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+.vercel
+
+# Real family recordings never go in the repo
+/clips
+
+# Local editor and agent settings
+.claude
