@@ -4,6 +4,8 @@ Everyone at dinner laughs. Dadi can't hear well, so she smiles anyway. One tap s
 
 **Status, 25 December 2026:** day one. This is a test page that checks whether the idea works with real, noisy family talk before the app is built.
 
+**[Watch the 53-second concept video](demo/kya-hua-concept.mp4)** (Hindi, with English subtitles). It is an animation of the finished idea, not a recording of the app. The narration is Sarvam Bulbul.
+
 ## How the test works
 
 1. Add clips of about 40 seconds, recorded with people who agreed.
