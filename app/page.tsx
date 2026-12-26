@@ -24,6 +24,8 @@ type Clip = {
 };
 
 const RECORD_SECONDS = 40;
+/** Read from the clock, because browsers slow timers down while another tab is in front. */
+let recordingEndsAt = 0;
 const BLANK = {
   heard: [], partial: "", answer: null, hearingMs: 0, thinkingMs: 0,
   topicRight: null, questionRight: null, error: "",
@@ -78,6 +80,7 @@ export default function TableTest() {
       };
       recorder.current = r;
       r.start();
+      recordingEndsAt = Date.now() + RECORD_SECONDS * 1000;
       setLeft(RECORD_SECONDS);
     } catch {
       setProblem("The microphone is blocked. Allow it in the browser, or add audio files instead.");
@@ -90,7 +93,7 @@ export default function TableTest() {
       recorder.current?.stop();
       return;
     }
-    const t = setTimeout(() => setLeft(left - 1), 1000);
+    const t = setTimeout(() => setLeft(Math.min(left - 1, Math.ceil((recordingEndsAt - Date.now()) / 1000))), 1000);
     return () => clearTimeout(t);
   }, [left]);
 
