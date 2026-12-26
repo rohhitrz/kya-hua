@@ -64,9 +64,9 @@ export class Cutter {
  * The cut-off comes from scenes mixed with steady noise. Where voice and noise were equally
  * loud the words were still mostly right; with noise 4 dB louder they were often wrong.
  */
-export function canHear(piece: number[], recent: number[]) {
+export function canHear(piece: number[], recent: number[], loudChunks = 5) {
   const background = [...recent.slice(-Math.max(JUDGE_BY, piece.length))].sort((a, b) => a - b);
   const floor = background[Math.floor(background.length * 0.1)] ?? 0;
-  const voice = [...piece].sort((a, b) => b - a)[4] ?? 0; // louder than this for half a second
+  const voice = [...piece].sort((a, b) => b - a)[loudChunks - 1] ?? 0; // reached for half a second
   return voice > Math.max(ALMOST_SILENT, floor * ABOVE_NOISE);
 }

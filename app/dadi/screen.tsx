@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Table, type Trouble } from "@/lib/table";
 import type { CatchUp } from "@/lib/types";
+import { Reply } from "./reply";
 import css from "./dadi.module.css";
 
 const SAVED = "kya-hua-family";
@@ -16,6 +17,7 @@ export function DadiScreen() {
   const [answer, setAnswer] = useState<CatchUp | null>(null);
   const [trouble, setTrouble] = useState<Trouble>(null);
   const [problem, setProblem] = useState("");
+  const [replying, setReplying] = useState(false);
   const table = useRef<Table | null>(null);
   const screen = useRef<HTMLElement>(null);
 
@@ -43,6 +45,7 @@ export function DadiScreen() {
         onTrouble: setTrouble,
       });
       setTrouble(null);
+      setReplying(false);
       setAnswer(null); // what was said before the gap is gone
       setOn(true);
     } catch (e) {
@@ -62,6 +65,7 @@ export function DadiScreen() {
     table.current = null;
     setOn(false);
     setAnswer(null);
+    setReplying(false);
     setProblem("");
     setTrouble(null);
   }
@@ -133,20 +137,24 @@ export function DadiScreen() {
             </>
           ) : (
             <>
-              <p className={css.topic}>{answer?.clear ? answer.topic : "ठीक से सुनाई नहीं दिया।"}</p>
-              {answer?.clear && <blockquote>“{answer.quote}”</blockquote>}
+              {/* While she replies, only the question and her reply are on screen. */}
+              {!replying && <p className={css.topic}>{answer?.clear ? answer.topic : "ठीक से सुनाई नहीं दिया।"}</p>}
+              {!replying && answer?.clear && <blockquote>“{answer.quote}”</blockquote>}
               {answer?.question && (
                 <div className={css.asked}>
                   <p>आपसे पूछा</p>
                   <strong>{answer.question.heard}</strong>
                 </div>
               )}
+              {answer?.question && table.current && (
+                <Reply table={table.current} canRecord={!trouble} onBusy={setReplying} />
+              )}
             </>
           )}
         </section>
       )}
 
-      <div className={css.press}>
+      <div className={css.press} hidden={replying}>
         {trouble ? (
           <button className={css.big} lang="hi" disabled={opening} onClick={() => void start()}>फिर से सुनें</button>
         ) : (

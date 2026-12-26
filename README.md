@@ -2,7 +2,7 @@
 
 Everyone at dinner laughs. Dadi can't hear well, so she smiles anyway. One tap should tell her what the family is talking about, and whether someone asked her something.
 
-**Status, 26 December 2026:** day two. Dadi's one-button screen now works with a live microphone. So far it has been tested only with computer-made voices; recordings of a real family table come next.
+**Status, 26 December 2026:** day two. Dadi's one-button screen now works with a live microphone, and she can answer by tap or by voice. So far it has been tested only with computer-made voices; recordings of a real family table come next.
 
 **[Watch the 53-second concept video](demo/kya-hua-concept.mp4)** (Hindi, with English subtitles). It is an animation of the finished idea, not a recording of the app. The narration is Sarvam Bulbul.
 
@@ -13,6 +13,7 @@ Open `/dadi`, enter what the family calls her, and put the phone on the table.
 1. The phone listens. The ring around the button moves with the sound it hears.
 2. She taps **क्या हुआ?** and reads the topic, the exact words said, and any question asked to her by name.
 3. If it isn't sure, it says so: "ठीक से सुनाई नहीं दिया।"
+4. If she was asked something, she taps **हाँ**, **नहीं** or **फिर से बोलो**, or says her own answer. She sees her words first, then the phone says them aloud.
 
 Audio is cut into pieces of 8 to 16 seconds at quiet moments, and each piece is sent to Saaras on its own. If the connection drops, the piece is kept and sent again when she taps. A piece is used only if a voice stands out from the background. In pure silence or heavy noise, Saaras can write a sensible sentence nobody said, so Dadi sees "ठीक से सुनाई नहीं दिया।" instead.
 
@@ -22,10 +23,10 @@ It helps only elders who can read Hindi.
 
 | Check | Result |
 |---|---|
-| Topic right | 30 of 30 |
+| Topic right | 29 of 30 (one said whose birthday it was wrongly) |
 | Invented or wrong questions | 0 |
 | Questions to Dadi found | 15 of 18 |
-| Typical wait after tapping | 1.3 seconds (longest 4.0) |
+| Typical wait after tapping | 0.7 seconds (longest 1.2) |
 
 Her name is not given to Saaras as a hint word. With the hint it caught 17 of 18, but it also heard "Dadi" or "Amma" in 9 of 48 short clips of similar words such as "दाई" and "daddy". Without it, 0 of 48. Missing a question is better than inventing one.
 
@@ -58,6 +59,7 @@ It never explains a joke. The topic is a short summary. The quote and the questi
 |---|---|---|
 | Saaras v4 | Turns live Hinglish table talk into text | `lib/table.ts`, `lib/transcribe.ts` |
 | Saaras v4, Realtime | Does the same for the clip test | `lib/listen.ts` |
+| Bulbul v4 Flash | Says Dadi's reply aloud | `lib/speak.ts` |
 | Sarvam 105B | Finds the topic and any question to Dadi | `lib/catchUp.ts` |
 
 ## Run it
@@ -74,4 +76,4 @@ Open http://localhost:3210/dadi for Dadi's screen, or http://localhost:3210 for 
 
 ## Privacy
 
-Speech goes to Sarvam to be transcribed. This app doesn't store it. Dadi's screen keeps only about the last minute, in the phone's memory, and forgets it when you stop.
+Speech goes to Sarvam to be transcribed, and Dadi's replies go there to be spoken. This app doesn't store them. Dadi's screen keeps only about the last minute, in the phone's memory, and forgets it when you stop.

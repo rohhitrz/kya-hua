@@ -1,9 +1,11 @@
-import { Cutter, rms } from "./pieces";
+import { canHear, Cutter, rms } from "./pieces";
 import type { CatchUp } from "./types";
 
 const RATE = 16_000;
 const REMEMBER_MS = 60_000; // older talk is forgotten
 const NO_AUDIO_MS = 3_000;
+const ROOM_CHUNKS = 100;
+const ECHO_MS = 300; // the room keeps ringing after the phone stops speaking
 const MUTED_CHUNKS = 50; // 5 s of exact zeros: the microphone is switched off
 
 type Piece = { pcm: Blob | null; endedAt: number; text: string; done: Promise<void> };
@@ -24,12 +26,17 @@ export class Table {
   private off = new AbortController();
   private lastChunkAt = Date.now();
   private zeros = 0;
+  private room: number[] = []; // loudness of the last 10 s
+  private reply: Int16Array<ArrayBuffer>[] | null = null; // set while she is speaking her reply
+  private speaking = false;
+  private voices = new Map<string, Promise<AudioBuffer>>();
   private trouble: Trouble = null;
   private watch: ReturnType<typeof setInterval> | undefined;
   private lock: WakeLockSentinel | null = null;
 
   private constructor(
     private ctx: AudioContext,
+    private speaker: AudioContext,
     private stream: MediaStream,
     private o: Options,
   ) {}
@@ -38,6 +45,7 @@ export class Table {
   static async open(o: Options) {
     if (!navigator.mediaDevices) throw new Error("The microphone needs a secure (https) page.");
     const ctx = new AudioContext({ sampleRate: RATE });
+    const speaker = new AudioContext(); // opened now, because phones allow sound only from a tap
     let stream: MediaStream | undefined;
     try {
       // Browser clean-up is off: it is tuned for one near voice and removes the far seats.
@@ -45,13 +53,14 @@ export class Table {
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
       });
       await ctx.audioWorklet.addModule("/table-mic.js");
-      await ctx.resume();
-      const table = new Table(ctx, stream, o);
+      await Promise.all([ctx.resume(), speaker.resume()]);
+      const table = new Table(ctx, speaker, stream, o);
       table.start();
       return table;
     } catch (e) {
       stream?.getTracks().forEach((t) => t.stop());
       void ctx.close();
+      void speaker.close();
       throw e;
     }
   }
@@ -59,7 +68,7 @@ export class Table {
   private start() {
     const mic = new AudioWorkletNode(this.ctx, "table-mic", { numberOfOutputs: 0 });
     this.ctx.createMediaStreamSource(this.stream).connect(mic);
-    mic.port.onmessage = (e: MessageEvent<Int16Array>) => this.hear(e.data);
+    mic.port.onmessage = (e: MessageEvent<Int16Array<ArrayBuffer>>) => this.hear(e.data);
     this.lastChunkAt = Date.now();
     this.watch = setInterval(() => this.check(), 1000);
     document.addEventListener("visibilitychange", this.wake);
@@ -75,13 +84,17 @@ export class Table {
     else this.lock = lock ?? null;
   };
 
-  private hear(chunk: Int16Array) {
+  private hear(chunk: Int16Array<ArrayBuffer>) {
     if (this.off.signal.aborted) return;
     const level = rms(chunk);
     this.lastChunkAt = Date.now();
     this.zeros = level === 0 ? this.zeros + 1 : 0;
     this.o.onLevel(Math.min(1, Math.max(0, Math.log10(Math.max(level, 1) / 60) / 2)));
-    this.send(this.cutter.push(chunk));
+    if (this.speaking) return; // the phone's own voice is not table talk
+    this.room.push(level);
+    if (this.room.length > ROOM_CHUNKS) this.room.shift();
+    if (this.reply) this.reply.push(chunk);
+    else this.send(this.cutter.push(chunk));
   }
 
   private check() {
@@ -108,23 +121,28 @@ export class Table {
 
   private async transcribe(piece: Piece) {
     if (!piece.pcm) return;
-    const form = new FormData();
-    form.set("pcm", piece.pcm, "piece.pcm");
-    form.set("elder", this.o.elder);
-    form.set("names", this.o.names);
-    piece.text = (await this.post<{ text: string }>("/api/hear", form)).text;
+    piece.text = await this.words(piece.pcm);
     piece.pcm = null;
   }
 
-  private async post<T>(url: string, body: BodyInit): Promise<T> {
+  private async words(pcm: Blob) {
+    const form = new FormData();
+    form.set("pcm", pcm, "piece.pcm");
+    form.set("elder", this.o.elder);
+    form.set("names", this.o.names);
+    const { text } = await (await this.post("/api/hear", form)).json();
+    return String(text ?? "");
+  }
+
+  private async post(url: string, body: BodyInit) {
     const res = await fetch(url, {
       method: "POST",
       body,
       signal: AbortSignal.any([this.off.signal, AbortSignal.timeout(20_000)]),
     });
+    if (res.ok) return res;
     const data = await res.json().catch(() => null);
-    if (!res.ok || !data) throw new Error(data?.error ?? `The server answered ${res.status}.`);
-    return data;
+    throw new Error(data?.error ?? `The server answered ${res.status}.`);
   }
 
   /** She tapped. */
@@ -137,7 +155,64 @@ export class Table {
     await Promise.all(pieces.map((p) => this.transcribe(p)));
     const heard = pieces.map((p) => p.text).filter(Boolean);
     if (!heard.length) return { clear: false, topic: "", quote: "", question: null, dropped: [] };
-    return this.post("/api/answer", JSON.stringify({ heard, elder: this.o.elder, names: this.o.names }));
+    const asked = JSON.stringify({ heard, elder: this.o.elder, names: this.o.names });
+    return (await this.post("/api/answer", asked)).json();
+  }
+
+  /** From here until endReply, the microphone belongs to her and not to the table. */
+  startReply() {
+    this.send(this.cutter.flush());
+    this.reply = [];
+  }
+
+  /** What she said, or "" if it could not be heard. */
+  async endReply() {
+    const chunks = this.reply ?? [];
+    this.reply = null;
+    if (!canHear(chunks.map(rms), this.room, 3)) return "";
+    return this.words(new Blob(chunks));
+  }
+
+  cancelReply() {
+    this.reply = null;
+  }
+
+  private voice(text: string) {
+    let voice = this.voices.get(text);
+    if (!voice) {
+      voice = this.post("/api/speak", JSON.stringify({ text, elder: this.o.elder }))
+        .then((res) => res.arrayBuffer())
+        .then((wav) => this.speaker.decodeAudioData(wav));
+      this.voices.set(text, voice);
+      voice.catch(() => this.voices.delete(text)); // so the next tap tries again
+    }
+    return voice;
+  }
+
+  /** Fetches the short replies early, so they play the moment she taps. */
+  prepare(texts: string[]) {
+    for (const text of texts) void this.voice(text);
+  }
+
+  /** Says it aloud. Finishes when the phone has stopped speaking. */
+  async say(text: string) {
+    const audio = await this.voice(text);
+    await this.speaker.resume();
+    this.send(this.cutter.flush());
+    this.speaking = true;
+    try {
+      const source = this.speaker.createBufferSource();
+      source.buffer = audio;
+      source.connect(this.speaker.destination);
+      await new Promise<void>((done) => {
+        source.onended = () => done();
+        this.off.signal.addEventListener("abort", () => done(), { once: true });
+        source.start();
+      });
+      await new Promise((done) => setTimeout(done, ECHO_MS));
+    } finally {
+      this.speaking = false;
+    }
   }
 
   close() {
@@ -147,6 +222,8 @@ export class Table {
     void this.lock?.release();
     this.stream.getTracks().forEach((t) => t.stop());
     void this.ctx.close();
+    void this.speaker.close();
     this.pieces = [];
+    this.reply = null;
   }
 }

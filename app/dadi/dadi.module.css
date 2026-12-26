@@ -26,6 +26,7 @@
 .top .stop { min-height: 48px; border: 0; padding: 8px 4px; font-size: 18px; font-weight: 400; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }
 
 .press { flex: 1; display: grid; place-items: center; }
+.press[hidden] { display: none; }
 .table .big {
   justify-content: center; text-align: center; border: 0; background: var(--leaf); color: #fff; font-weight: 700;
   width: min(74vw, 56dvh); height: min(74vw, 56dvh); border-radius: 50%;
@@ -49,6 +50,17 @@
 .asked { margin-top: 24px; padding: 16px 20px 20px; border-radius: 16px; background: var(--haldi); overflow-wrap: anywhere; }
 .asked p { margin: 0; font-size: 22px; }
 .asked strong { display: block; font-size: clamp(30px, 8vw, 50px); line-height: 1.35; }
+.reply { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.table .reply button { min-height: 68px; padding: 6px 12px; justify-content: center; border: 2px solid var(--leaf); border-radius: 34px; background: #fff; color: var(--leaf); font-size: 26px; line-height: 1.25; }
+.table .reply button:hover:not(:disabled) { background: #fff; }
+.table .reply button:active { background: #cfe0d5; }
+.table .reply .wide { grid-column: 1 / -1; }
+.table .reply .main { background: var(--leaf); color: #fff; }
+.table .reply .main:hover:not(:disabled) { background: var(--leaf); }
+.table .reply .recording { background: #a62f1c; border-color: #a62f1c; color: #fff; box-shadow: 0 0 0 calc(var(--level) * 12px) rgb(166 47 28 / 0.2); }
+.table .reply .recording:hover:not(:disabled) { background: #a62f1c; }
+.reply p { grid-column: 1 / -1; margin: 0; font-size: 24px; line-height: 1.4; }
+.reply .said { font-size: clamp(28px, 7.5vw, 46px); line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
 .answer .small { margin-top: 12px; font-size: 16px; color: var(--soft); }
 
 .table[data-open="true"] .press { flex: none; padding-top: 12px; }

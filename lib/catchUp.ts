@@ -93,16 +93,25 @@ export async function catchUp(
 export const toLines = (transcript: string) =>
   transcript.replace(/(\.{2,}|…)\s*/g, " ").split(/(?<=[?!।])\s*|(?<=\.)\s+|\n+/).map((l) => l.trim()).filter((l) => /\p{L}/u.test(l));
 
-/** "दादी।" / "ये photo कौन से साल की है?" is one call split by a pause, so it is read as one line. */
+const YOU = "आप आपको आपका आपकी आपके आपसे आपने तुम तुमको तुम्हें तुम्हारा तुम्हारी तू तुझे".split(" ");
+
+/**
+ * "दादी।" / "ये photo कौन से साल की है?" is one call split by a pause, and so is "दादी, आप?" / "Friday को आएँगी?".
+ * Each is read as one line.
+ */
 export function joinCall(lines: string[], called: string[]) {
   const out: string[] = [];
   let call = "";
   for (const line of lines) {
-    if (onlyNames(line, called)) {
+    const words = wordsOf(line);
+    const you = YOU.includes(words.at(-1) ?? "");
+    if (onlyNames((you ? words.slice(0, -1) : words).join(" "), called) && words.length > (you ? 1 : 0)) {
       if (call) out.push(call);
       call = line;
     } else {
-      out.push(call ? `${call.replace(/[^\p{L}\p{M}\p{N}]+$/u, "")}, ${line}` : line);
+      const start = call.replace(/[^\p{L}\p{M}\p{N}]+$/u, "");
+      const gap = YOU.includes(wordsOf(call).at(-1) ?? "") ? " " : ", ";
+      out.push(call ? start + gap + line : line);
       call = "";
     }
   }
