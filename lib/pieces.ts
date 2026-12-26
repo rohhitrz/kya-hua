@@ -22,23 +22,23 @@ export function rms(samples: Int16Array) {
   return Math.sqrt(sum / (samples.length || 1));
 }
 
-/** Loudness of the last 90 s: how loud this room is when nobody speaks. */
-const ROOM_CHUNKS = 900;
+const JUDGE_BY = 100; // chunks: the last 10 s show how loud the background is
 const ALMOST_SILENT = 40; // out of 32767
+const ABOVE_NOISE = 1.65;
 
-/** Cuts a live microphone into pieces for Saaras, and drops the ones with no voice in them. */
+/** Cuts a live microphone into pieces for Saaras, and drops the ones it could not hear properly. */
 export class Cutter {
   private chunks: Int16Array[] = [];
   private loudness: number[] = [];
-  private room: number[] = [];
+  private recent: number[] = [];
 
   /** Returns a finished piece when it is time to cut, otherwise null. */
   push(chunk: Int16Array): Int16Array<ArrayBuffer> | null {
     const level = rms(chunk);
     this.chunks.push(chunk);
     this.loudness.push(level);
-    this.room.push(level);
-    if (this.room.length > ROOM_CHUNKS) this.room.shift();
+    this.recent.push(level);
+    if (this.recent.length > MAX_PIECE) this.recent.shift();
     return quietMoment(this.loudness) ? this.flush() : null;
   }
 
@@ -47,7 +47,7 @@ export class Cutter {
     const { chunks, loudness } = this;
     this.chunks = [];
     this.loudness = [];
-    if (!hasVoice(loudness, this.room)) return null;
+    if (!canHear(loudness, this.recent)) return null;
     const piece = new Int16Array(chunks.reduce((n, c) => n + c.length, 0));
     let at = 0;
     for (const c of chunks) {
@@ -59,12 +59,14 @@ export class Cutter {
 }
 
 /**
- * Given pure silence, Saaras can write a whole sentence out of the family names we pass it.
- * Voices rise above the room's own steady noise. The bar is low on purpose: sending some
- * fan noise is harmless (Saaras returns nothing), but dropping a quiet voice is not.
+ * Does a voice stand out from the background? If not, the piece must not reach Saaras:
+ * in heavy noise, and in pure silence, it can write a sensible sentence nobody said.
+ * The cut-off comes from scenes mixed with steady noise. Where voice and noise were equally
+ * loud the words were still mostly right; with noise 4 dB louder they were often wrong.
  */
-export function hasVoice(loudness: number[], room: number[]) {
-  const floor = [...room].sort((a, b) => a - b)[Math.floor(room.length * 0.1)] ?? 0;
-  const bar = Math.max(ALMOST_SILENT, floor * 1.5);
-  return loudness.filter((l) => l > bar).length >= 3;
+export function canHear(piece: number[], recent: number[]) {
+  const background = [...recent.slice(-Math.max(JUDGE_BY, piece.length))].sort((a, b) => a - b);
+  const floor = background[Math.floor(background.length * 0.1)] ?? 0;
+  const voice = [...piece].sort((a, b) => b - a)[4] ?? 0; // louder than this for half a second
+  return voice > Math.max(ALMOST_SILENT, floor * ABOVE_NOISE);
 }

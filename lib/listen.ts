@@ -1,5 +1,5 @@
 import WebSocket from "ws";
-import { CHUNK_MS, quietMoment, rms } from "./pieces";
+import { canHear, CHUNK_MS, quietMoment, rms } from "./pieces";
 import type { Utterance } from "./types";
 
 const CHUNK_BYTES = 3200; // 100 ms of 16 kHz mono 16-bit audio
@@ -39,6 +39,7 @@ export function listen(pcm: Buffer, o: Options): Promise<void> {
     });
     let timer: NodeJS.Timeout | undefined;
     let settled = false;
+    const noisy: [number, number][] = []; // seconds that were too noisy to trust
 
     const finish = (error?: Error) => {
       if (settled) return;
@@ -58,11 +59,18 @@ export function listen(pcm: Buffer, o: Options): Promise<void> {
       const startedAt = Date.now();
       let sent = 0;
       let loudness: number[] = [];
+      const all: number[] = [];
+      const judge = () => {
+        const from = (sent - loudness.length) * CHUNK_MS;
+        if (!canHear(loudness, all)) noisy.push([from / 1000, (sent * CHUNK_MS) / 1000]);
+        loudness = [];
+      };
       ws.send(JSON.stringify({ event: "speech_start" }));
       const sendNext = () => {
         if (settled) return;
         const offset = sent * CHUNK_BYTES;
         if (offset >= pcm.length) {
+          judge();
           ws.send(JSON.stringify({ event: "end" }));
           o.onAudioEnd();
           timer = setTimeout(
@@ -75,10 +83,11 @@ export function listen(pcm: Buffer, o: Options): Promise<void> {
         ws.send(JSON.stringify({ event: "audio_input", audio: chunk.toString("base64") }));
         sent++;
         loudness.push(rms(new Int16Array(new Uint8Array(chunk).buffer)));
+        all.push(loudness.at(-1)!);
         if (quietMoment(loudness)) {
           ws.send(JSON.stringify({ event: "speech_end" }));
           ws.send(JSON.stringify({ event: "speech_start" }));
-          loudness = [];
+          judge();
         }
         timer = setTimeout(sendNext, Math.max(0, startedAt + sent * CHUNK_MS - Date.now()));
       };
@@ -96,7 +105,11 @@ export function listen(pcm: Buffer, o: Options): Promise<void> {
       if (m.event === "transcript.partial") o.onPartial(String(m.text ?? ""));
       else if (m.event === "transcript.final") {
         const text = String(m.text ?? "").trim();
-        if (text) o.onFinal({ text, start: seconds(m.start_s), end: seconds(m.end_s) });
+        const start = seconds(m.start_s);
+        const end = seconds(m.end_s);
+        const middle = ((start ?? 0) + (end ?? 0)) / 2;
+        // This connection has already sent the audio, so guesses from noise are dropped here.
+        if (text && !noisy.some(([from, to]) => middle >= from && middle < to)) o.onFinal({ text, start, end });
       } else if (m.event === "session.end") finish();
       else if (m.event === "error" && m.is_fatal) finish(new Error(explain(m)));
     });

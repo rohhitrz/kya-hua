@@ -14,7 +14,7 @@ Open `/dadi`, enter what the family calls her, and put the phone on the table.
 2. She taps **क्या हुआ?** and reads the topic, the exact words said, and any question asked to her by name.
 3. If it isn't sure, it says so: "ठीक से सुनाई नहीं दिया।"
 
-Audio is cut into pieces of 8 to 16 seconds at quiet moments, and each piece is sent to Saaras on its own. If the connection drops, the piece is kept and sent again when she taps. Silence is never sent, because given pure silence Saaras can write a sentence out of the family names.
+Audio is cut into pieces of 8 to 16 seconds at quiet moments, and each piece is sent to Saaras on its own. If the connection drops, the piece is kept and sent again when she taps. A piece is used only if a voice stands out from the background. In pure silence or heavy noise, Saaras can write a sensible sentence nobody said, so Dadi sees "ठीक से सुनाई नहीं दिया।" instead.
 
 It helps only elders who can read Hindi.
 
@@ -25,9 +25,19 @@ It helps only elders who can read Hindi.
 | Topic right | 30 of 30 |
 | Invented or wrong questions | 0 |
 | Questions to Dadi found | 15 of 18 |
-| Typical wait after tapping | 0.9 seconds (longest 1.4) |
+| Typical wait after tapping | 1.3 seconds (longest 4.0) |
 
 Her name is not given to Saaras as a hint word. With the hint it caught 17 of 18, but it also heard "Dadi" or "Amma" in 9 of 48 short clips of similar words such as "दाई" and "daddy". Without it, 0 of 48. Missing a question is better than inventing one.
+
+**With steady noise added** (15 scenes at each level):
+
+| Noise | What Dadi sees |
+|---|---|
+| As loud as the voices | Topic right in 14 of 15; one question came out garbled |
+| 4 dB louder | "Could not hear" in 14 of 15 |
+| 8 dB louder | "Could not hear" in 15 of 15 |
+
+This check is for steady noise such as fans. A TV or another conversation nearby can still get through.
 
 We used some of these scenes while building, so real family talk will be harder.
 
