@@ -50,9 +50,9 @@ export async function catchUp(
   utterances: Utterance[],
   o: { apiKey: string; elder: string; names: string[]; signal: AbortSignal },
 ): Promise<CatchUp> {
-  const lines = toLines(utterances.map((u) => u.text).join("\n"));
-  if (!lines.length) return UNCLEAR;
   const called = o.elder.split(",").map((n) => n.trim()).filter(Boolean);
+  const lines = joinCall(toLines(utterances.map((u) => u.text).join("\n")), called);
+  if (!lines.length) return UNCLEAR;
 
   const base = process.env.SARVAM_BASE_URL ?? "https://api.sarvam.ai";
   const res = await fetch(`${base}/v2/chat/completions`, {
@@ -93,6 +93,22 @@ export async function catchUp(
 export const toLines = (transcript: string) =>
   transcript.replace(/(\.{2,}|…)\s*/g, " ").split(/(?<=[?!।])\s*|(?<=\.)\s+|\n+/).map((l) => l.trim()).filter((l) => /\p{L}/u.test(l));
 
+/** "दादी।" / "ये photo कौन से साल की है?" is one call split by a pause, so it is read as one line. */
+export function joinCall(lines: string[], called: string[]) {
+  const out: string[] = [];
+  let call = "";
+  for (const line of lines) {
+    if (onlyNames(line, called)) {
+      if (call) out.push(call);
+      call = line;
+    } else {
+      out.push(call ? `${call.replace(/[^\p{L}\p{M}\p{N}]+$/u, "")}, ${line}` : line);
+      call = "";
+    }
+  }
+  return call ? [...out, call] : out;
+}
+
 /**
  * The model only points at lines, so every quote and question is the exact words heard.
  * A question stands only if the elder is called by name in that line or the one before.
@@ -125,10 +141,21 @@ const HINDI: Record<string, string[]> = {
 /** "दादी की दवाई" talks about her; "दादी, दवाई ली?" talks to her. */
 const ABOUT = new Set("का की के को ने से में पर तो भी वाला वाली वाले".split(" "));
 
+const spellings = (called: string[]) =>
+  called.flatMap((n) => [n.toLowerCase(), ...(HINDI[n.toLowerCase()] ?? [])]).map((n) => n.normalize("NFC"));
+const wordsOf = (line: string) =>
+  line.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+
+/** Also true for the stray "अम्मा।" Saaras can write when it hears only noise. */
+export function onlyNames(line: string, people: string[]) {
+  const names = [...spellings(people), "जी", "ji"];
+  return wordsOf(line).every((w) => names.includes(w));
+}
+
 /** true: spoken to her. false: spoken about her. undefined: she is not named. */
 function callsElder(line: string, called: string[]): boolean | undefined {
-  const names = called.flatMap((n) => [n.toLowerCase(), ...(HINDI[n.toLowerCase()] ?? [])]).map((n) => n.normalize("NFC"));
-  const words = line.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+  const names = spellings(called);
+  const words = wordsOf(line);
   // In "दादी Dadi के" (one name heard twice across a cut) only the last one counts.
   const found = words.flatMap((w, i) => (names.includes(w) && !names.includes(words[i + 1]) ? [i] : []));
   if (!found.length) return undefined;

@@ -1,0 +1,57 @@
+.setup, .table { --pale: #e9f1ea; --leaf: #1f6a4a; --haldi: #f3bd3b; --ink: #17251f; --soft: #4c5c53; }
+
+/* The family's screen: seen once, before dinner */
+.setup { display: block; max-width: 520px; min-height: 100dvh; margin: 0 auto; padding: 32px 20px; font-size: 18px; }
+.setup h1 { font-size: 60px; line-height: 1.25; color: var(--leaf); }
+.setup > p { margin: 8px 0 0; }
+.setup form { display: grid; gap: 20px; margin: 28px 0 0; }
+.setup label { display: grid; gap: 6px; font-weight: 600; }
+.setup small { font-size: 15px; font-weight: 400; color: var(--soft); }
+.setup input { min-height: 52px; padding: 8px 14px; border: 1px solid #7d8c83; border-radius: 10px; background: #fff; font-weight: 400; min-width: 0; }
+.setup form button { min-height: 60px; justify-content: center; border: 0; border-radius: 30px; background: var(--leaf); color: #fff; font-size: 20px; }
+.setup form button:hover:not(:disabled) { background: #17523a; }
+.setup .note { margin-top: 24px; font-size: 15px; color: var(--soft); }
+.setup .problem { margin-top: 16px; color: #a62f1c; font-weight: 600; }
+
+/* Her screen: one button, then one answer */
+.table {
+  --level: 0;
+  position: fixed; inset: 0; max-width: none; margin: 0; gap: 0; background: var(--pale); color: var(--ink);
+  padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column;
+}
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.top p { margin: 0; font-size: 20px; color: var(--soft); }
+.table[data-trouble="true"] .top p { color: #a62f1c; font-weight: 700; }
+.top .stop { min-height: 48px; border: 0; padding: 8px 4px; font-size: 18px; font-weight: 400; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }
+
+.press { flex: 1; display: grid; place-items: center; }
+.table .big {
+  justify-content: center; text-align: center; border: 0; background: var(--leaf); color: #fff; font-weight: 700;
+  width: min(74vw, 56dvh); height: min(74vw, 56dvh); border-radius: 50%;
+  font-size: min(15vw, 11dvh); line-height: 1.3; padding: 0; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  /* The ring is the real microphone level, so the family can see it hears them. */
+  box-shadow: 0 0 0 calc(8px + var(--level) * 30px) rgb(31 106 74 / 0.16);
+  transition: box-shadow 120ms linear, background 120ms;
+}
+.table .big:hover:not(:disabled) { background: var(--leaf); }
+.table .big:active { background: #134532; }
+.table .big:focus-visible { outline: 5px solid var(--haldi); outline-offset: 4px; }
+.table .big[aria-busy="true"] { font-size: min(10vw, 7dvh); background: #134532; }
+.table[data-trouble="true"] .big { font-size: min(11vw, 8dvh); }
+
+.answer { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 20px 0; }
+.answer > :first-child { margin-top: auto; }
+.answer > :last-child { margin-bottom: auto; }
+.answer .topic { font-size: clamp(32px, 9vw, 56px); line-height: 1.35; font-weight: 700; }
+.answer blockquote { margin: 16px 0 0; padding-left: 16px; border-left: 4px solid var(--leaf); color: var(--soft); font-size: clamp(22px, 5.8vw, 34px); line-height: 1.45; overflow-wrap: anywhere; }
+.answer blockquote::before, .answer blockquote::after { content: none; }
+.asked { margin-top: 24px; padding: 16px 20px 20px; border-radius: 16px; background: var(--haldi); overflow-wrap: anywhere; }
+.asked p { margin: 0; font-size: 22px; }
+.asked strong { display: block; font-size: clamp(30px, 8vw, 50px); line-height: 1.35; }
+.answer .small { margin-top: 12px; font-size: 16px; color: var(--soft); }
+
+.table[data-open="true"] .press { flex: none; padding-top: 12px; }
+.table[data-open="true"] .big { width: min(100%, 640px); height: 88px; border-radius: 44px; font-size: 36px; box-shadow: 0 0 0 calc(var(--level) * 10px) rgb(31 106 74 / 0.16); }
+
+@media (prefers-reduced-motion: reduce) { .table .big { transition: none; } }

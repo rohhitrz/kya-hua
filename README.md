@@ -2,11 +2,36 @@
 
 Everyone at dinner laughs. Dadi can't hear well, so she smiles anyway. One tap should tell her what the family is talking about, and whether someone asked her something.
 
-**Status, 25 December 2026:** day one. This is a test page that checks whether the idea works with real, noisy family talk before the app is built.
+**Status, 26 December 2026:** day two. Dadi's one-button screen now works with a live microphone. So far it has been tested only with computer-made voices; recordings of a real family table come next.
 
 **[Watch the 53-second concept video](demo/kya-hua-concept.mp4)** (Hindi, with English subtitles). It is an animation of the finished idea, not a recording of the app. The narration is Sarvam Bulbul.
 
-## How the test works
+## Dadi's screen
+
+Open `/dadi`, enter what the family calls her, and put the phone on the table.
+
+1. The phone listens. The ring around the button moves with the sound it hears.
+2. She taps **क्या हुआ?** and reads the topic, the exact words said, and any question asked to her by name.
+3. If it isn't sure, it says so: "ठीक से सुनाई नहीं दिया।"
+
+Audio is cut into pieces of 8 to 16 seconds at quiet moments, and each piece is sent to Saaras on its own. If the connection drops, the piece is kept and sent again when she taps. Silence is never sent, because given pure silence Saaras can write a sentence out of the family names.
+
+It helps only elders who can read Hindi.
+
+**Test on 26 December:** 15 scenes made with computer voices, each at two noise levels (30 runs).
+
+| Check | Result |
+|---|---|
+| Topic right | 30 of 30 |
+| Invented or wrong questions | 0 |
+| Questions to Dadi found | 17 of 18 |
+| Typical wait after tapping | 1.2 seconds (3 of 30 took more than 3) |
+
+We used some of these scenes while building, so real family talk will be harder.
+
+## How the clip test works
+
+The page at `/` checks recorded clips and scores them.
 
 1. Add clips of about 40 seconds, recorded with people who agreed.
 2. Each clip is played to Sarvam at normal speed, as if it were a live table.
@@ -19,7 +44,8 @@ It never explains a joke. The topic is a short summary. The quote and the questi
 
 | Product | Job | Code |
 |---|---|---|
-| Saaras v4, Realtime | Turns Hinglish table talk into text | `lib/listen.ts` |
+| Saaras v4 | Turns live Hinglish table talk into text | `lib/table.ts`, `lib/transcribe.ts` |
+| Saaras v4, Realtime | Does the same for the clip test | `lib/listen.ts` |
 | Sarvam 105B | Finds the topic and any question to Dadi | `lib/catchUp.ts` |
 
 ## Run it
@@ -32,8 +58,8 @@ cp .env.example .env.local   # then paste your key into .env.local
 npm run dev
 ```
 
-Open http://localhost:3210.
+Open http://localhost:3210/dadi for Dadi's screen, or http://localhost:3210 for the clip test. On a phone, the microphone works only over https.
 
 ## Privacy
 
-Clips go to Sarvam to be transcribed. This app doesn't store them.
+Speech goes to Sarvam to be transcribed. This app doesn't store it. Dadi's screen keeps only about the last minute, in the phone's memory, and forgets it when you stop.

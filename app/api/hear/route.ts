@@ -1,0 +1,29 @@
+import { onlyNames } from "@/lib/catchUp";
+import { family, NO_KEY } from "@/lib/family";
+import { transcribe } from "@/lib/transcribe";
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
+const MAX_BYTES = 20 * 32_000; // pieces are cut at 16 s
+
+/** One piece of live talk in, its words out. Nothing is stored. */
+export async function POST(req: Request) {
+  const apiKey = process.env.SARVAM_API_KEY?.trim();
+  if (!apiKey) return Response.json({ error: NO_KEY }, { status: 500 });
+
+  const form = await req.formData().catch(() => null);
+  const pcm = form?.get("pcm");
+  if (!(pcm instanceof Blob) || !pcm.size) return Response.json({ error: "No audio." }, { status: 400 });
+  if (pcm.size > MAX_BYTES) return Response.json({ error: "That piece is too long." }, { status: 413 });
+
+  const { called, others } = family(form?.get("elder"), form?.get("names"));
+  try {
+    const names = [...called, ...others];
+    const text = await transcribe(pcm, { apiKey, names, signal: req.signal });
+    // A piece that is nothing but names is what noise turns into. It tells her nothing, so drop it.
+    return Response.json({ text: onlyNames(text, names) ? "" : text });
+  } catch (e) {
+    return Response.json({ error: e instanceof Error ? e.message : "Something went wrong." }, { status: 502 });
+  }
+}

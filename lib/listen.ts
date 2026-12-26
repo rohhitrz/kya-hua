@@ -1,11 +1,9 @@
 import WebSocket from "ws";
+import { CHUNK_MS, quietMoment, rms } from "./pieces";
 import type { Utterance } from "./types";
 
-const CHUNK_MS = 100;
 const CHUNK_BYTES = 3200; // 100 ms of 16 kHz mono 16-bit audio
 const FINISH_TIMEOUT_MS = 20_000;
-const MIN_PIECE = 80; // chunks: 8 s
-const MAX_PIECE = 160; // chunks: 16 s
 
 type Options = {
   apiKey: string;
@@ -76,7 +74,7 @@ export function listen(pcm: Buffer, o: Options): Promise<void> {
         const chunk = pcm.subarray(offset, offset + CHUNK_BYTES);
         ws.send(JSON.stringify({ event: "audio_input", audio: chunk.toString("base64") }));
         sent++;
-        loudness.push(rms(chunk));
+        loudness.push(rms(new Int16Array(new Uint8Array(chunk).buffer)));
         if (quietMoment(loudness)) {
           ws.send(JSON.stringify({ event: "speech_end" }));
           ws.send(JSON.stringify({ event: "speech_start" }));
@@ -111,27 +109,6 @@ export function listen(pcm: Buffer, o: Options): Promise<void> {
       finish(new Error(`Sarvam closed the connection early (${code}) ${reason.toString()}`.trim())),
     );
   });
-}
-
-/**
- * A busy table has no silence, so Saaras's own detector never ends a piece and cuts it
- * mid-sentence near 19 s, losing words. We cut first, at a dip between speakers.
- */
-export function quietMoment(loudness: number[]) {
-  if (loudness.length < MIN_PIECE) return false;
-  if (loudness.length >= MAX_PIECE) return true;
-  const typical = [...loudness].sort((a, b) => a - b)[loudness.length >> 1];
-  const now = (loudness.at(-1)! + loudness.at(-2)!) / 2;
-  // Accept a shallower dip the longer we wait.
-  const waited = (loudness.length - MIN_PIECE) / (MAX_PIECE - MIN_PIECE);
-  return now < typical * (0.3 + 0.4 * waited);
-}
-
-function rms(chunk: Buffer) {
-  let sum = 0;
-  const n = chunk.length >> 1;
-  for (let i = 0; i < n; i++) sum += chunk.readInt16LE(i * 2) ** 2;
-  return Math.sqrt(sum / (n || 1));
 }
 
 const seconds = (v: unknown) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
