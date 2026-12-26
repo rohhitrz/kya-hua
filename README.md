@@ -15,7 +15,7 @@ Open `/dadi`, enter what the family calls her, and put the phone on the table.
 3. If it isn't sure, it says so: "ठीक से सुनाई नहीं दिया।"
 4. If she was asked something, she taps **हाँ**, **नहीं** or **फिर से बोलो**, or says her own answer. She sees her words first, then the phone says them aloud.
 
-Audio is cut into pieces of 8 to 16 seconds at quiet moments, and each piece is sent to Saaras on its own. If the connection drops, the piece is kept and sent again when she taps. A piece is used only if a voice stands out from the background. In pure silence or heavy noise, Saaras can write a sensible sentence nobody said, so Dadi sees "ठीक से सुनाई नहीं दिया।" instead.
+Audio is cut into pieces of 8 to 16 seconds at quiet moments, and each piece is sent to Saaras on its own. Each piece starts 2 seconds before the cut, because people pause right after "दादी," and a cut there can lose her name. With cuts forced around her name, this kept the question 40 of 40 times instead of 33. If the connection drops, the piece is kept and sent again when she taps. A piece is used only if a voice stands out from the background. In pure silence or heavy noise, Saaras can write a sensible sentence nobody said, so Dadi sees "ठीक से सुनाई नहीं दिया।" instead.
 
 It helps only elders who can read Hindi.
 
@@ -23,10 +23,10 @@ It helps only elders who can read Hindi.
 
 | Check | Result |
 |---|---|
-| Topic right | 29 of 30 (one said whose birthday it was wrongly) |
+| Topic right | 29 of 30 (one added a feeling nobody mentioned) |
 | Invented or wrong questions | 0 |
 | Questions to Dadi found | 15 of 18 |
-| Typical wait after tapping | 0.7 seconds (longest 1.2) |
+| Typical wait after tapping | 0.8 seconds (longest 1.8) |
 
 Her name is not given to Saaras as a hint word. With the hint it caught 17 of 18, but it also heard "Dadi" or "Amma" in 9 of 48 short clips of similar words such as "दाई" and "daddy". Without it, 0 of 48. Missing a question is better than inventing one.
 
@@ -47,7 +47,7 @@ We used some of these scenes while building, so real family talk will be harder.
 The page at `/` checks recorded clips and scores them.
 
 1. Add clips of about 40 seconds, recorded with people who agreed.
-2. Each clip is played to Sarvam at normal speed, as if it were a live table.
+2. Each clip goes through the same cutting and checks as the live microphone.
 3. When the clip ends, the app acts as if Dadi had tapped "Kya hua?" and shows what she would see.
 4. You mark the answer right or wrong. The page says pass or fail.
 
@@ -58,7 +58,6 @@ It never explains a joke. The topic is a short summary. The quote and the questi
 | Product | Job | Code |
 |---|---|---|
 | Saaras v4 | Turns live Hinglish table talk into text | `lib/table.ts`, `lib/transcribe.ts` |
-| Saaras v4, Realtime | Does the same for the clip test | `lib/listen.ts` |
 | Bulbul v4 Flash | Says Dadi's reply aloud | `lib/speak.ts` |
 | Sarvam 105B | Finds the topic and any question to Dadi | `lib/catchUp.ts` |
 

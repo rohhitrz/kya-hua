@@ -22,6 +22,8 @@ export function rms(samples: Int16Array) {
   return Math.sqrt(sum / (samples.length || 1));
 }
 
+/** People pause right after "दादी,", so cuts land there. Each piece starts 2 s early to keep her name. */
+const LEAD_IN = 20; // chunks
 const JUDGE_BY = 100; // chunks: the last 10 s show how loud the background is
 const ALMOST_SILENT = 40; // out of 32767
 const ABOVE_NOISE = 1.65;
@@ -31,6 +33,13 @@ export class Cutter {
   private chunks: Int16Array[] = [];
   private loudness: number[] = [];
   private recent: number[] = [];
+  private leadIn: Int16Array[] = [];
+
+  private lead: number;
+
+  constructor(lead = LEAD_IN) {
+    this.lead = lead;
+  }
 
   /** Returns a finished piece when it is time to cut, otherwise null. */
   push(chunk: Int16Array): Int16Array<ArrayBuffer> | null {
@@ -42,9 +51,11 @@ export class Cutter {
     return quietMoment(this.loudness) ? this.flush() : null;
   }
 
-  /** Whatever has been heard since the last cut: used the moment she taps. */
-  flush(): Int16Array<ArrayBuffer> | null {
-    const { chunks, loudness } = this;
+  /** Whatever has been heard since the last cut: used the moment she taps. "gap": listening pauses here. */
+  flush(gap = false): Int16Array<ArrayBuffer> | null {
+    const { loudness } = this;
+    const chunks = [...this.leadIn, ...this.chunks];
+    this.leadIn = gap || !this.lead ? [] : chunks.slice(-this.lead);
     this.chunks = [];
     this.loudness = [];
     if (!canHear(loudness, this.recent)) return null;

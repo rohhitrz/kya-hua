@@ -14,7 +14,6 @@ export type CatchUp = {
 
 /** One line of the NDJSON stream from /api/catch-up. */
 export type StreamEvent =
-  | { type: "partial"; text: string }
   | { type: "final"; utterance: Utterance }
   | { type: "tapped" }
   | { type: "answer"; answer: CatchUp; hearingMs: number; thinkingMs: number }

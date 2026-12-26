@@ -1,12 +1,16 @@
-import { catchUp } from "@/lib/catchUp";
-import { listen } from "@/lib/listen";
-import type { StreamEvent, Utterance } from "@/lib/types";
+import { catchUp, onlyNames } from "@/lib/catchUp";
+import { family } from "@/lib/family";
+import { Cutter } from "@/lib/pieces";
+import { transcribe } from "@/lib/transcribe";
+import type { StreamEvent } from "@/lib/types";
 
 export const runtime = "nodejs";
-export const maxDuration = 180;
+export const maxDuration = 60;
 
 const MAX_BYTES = 90 * 32_000; // 90 seconds
+const CHUNK = 1600; // samples: 100 ms
 
+/** A recorded clip goes through the same cutting and checks as the live microphone on /dadi. */
 export async function POST(req: Request) {
   const apiKey = process.env.SARVAM_API_KEY?.trim();
   if (!apiKey)
@@ -22,13 +26,9 @@ export async function POST(req: Request) {
   if (file.size > MAX_BYTES)
     return Response.json({ error: "Keep each clip under 90 seconds." }, { status: 413 });
 
-  const pcm = Buffer.from(await file.arrayBuffer());
-  const elder = String(form?.get("elder") ?? "").trim().slice(0, 40) || "Dadi";
-  const others = String(form?.get("names") ?? "")
-    .split(",")
-    .map((n) => n.trim().slice(0, 40))
-    .filter(Boolean)
-    .slice(0, 20);
+  const bytes = await file.arrayBuffer();
+  const samples = new Int16Array(bytes, 0, bytes.byteLength >> 1);
+  const { called, others } = family(form?.get("elder"), form?.get("names"));
 
   const stop = new AbortController();
   req.signal.addEventListener("abort", () => stop.abort());
@@ -40,29 +40,28 @@ export async function POST(req: Request) {
         if (!stop.signal.aborted) controller.enqueue(encoder.encode(JSON.stringify(e) + "\n"));
       };
       try {
-        const utterances: Utterance[] = [];
-        let tappedAt = 0;
-        await listen(pcm, {
-          apiKey,
-          names: others, // not hers: as a hint it makes Saaras hear "Dadi" in "दाई" or "daddy"
-          signal: stop.signal,
-          onPartial: (text) => send({ type: "partial", text }),
-          onFinal: (utterance) => {
-            utterances.push(utterance);
-            send({ type: "final", utterance });
-          },
-          onAudioEnd: () => {
-            tappedAt = Date.now();
-            send({ type: "tapped" });
-          },
-        });
+        const cutter = new Cutter();
+        const pieces: Int16Array<ArrayBuffer>[] = [];
+        for (let at = 0; at < samples.length; at += CHUNK) {
+          const piece = cutter.push(samples.slice(at, at + CHUNK));
+          if (piece) pieces.push(piece);
+        }
+        const last = cutter.flush();
+        const hear = (piece: Int16Array<ArrayBuffer>) =>
+          transcribe(new Blob([piece]), { apiKey, names: others, signal: stop.signal });
+
+        const heard = await Promise.all(pieces.map(hear));
+        // At a real table those were done while people talked. Only the last piece is still to come when she taps.
+        const tappedAt = Date.now();
+        send({ type: "tapped" });
+        if (last) heard.push(await hear(last));
         const heardAt = Date.now();
-        const answer = await catchUp(utterances, {
-          apiKey,
-          elder,
-          names: others,
-          signal: stop.signal,
-        });
+
+        const utterances = heard
+          .filter((text) => !onlyNames(text, [...called, ...others]))
+          .map((text) => ({ text, start: null, end: null }));
+        for (const utterance of utterances) send({ type: "final", utterance });
+        const answer = await catchUp(utterances, { apiKey, elder: called.join(","), names: others, signal: stop.signal });
         send({
           type: "answer",
           answer,

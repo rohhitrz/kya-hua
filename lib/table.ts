@@ -161,7 +161,7 @@ export class Table {
 
   /** From here until endReply, the microphone belongs to her and not to the table. */
   startReply() {
-    this.send(this.cutter.flush());
+    this.send(this.cutter.flush(true));
     this.reply = [];
   }
 
@@ -198,7 +198,7 @@ export class Table {
   async say(text: string) {
     const audio = await this.voice(text);
     await this.speaker.resume();
-    this.send(this.cutter.flush());
+    this.send(this.cutter.flush(true));
     this.speaking = true;
     try {
       const source = this.speaker.createBufferSource();

@@ -14,7 +14,6 @@ type Clip = {
   asked: boolean | null;
   status: "ready" | "listening" | "thinking" | "done" | "error";
   heard: Utterance[];
-  partial: string;
   answer: CatchUp | null;
   hearingMs: number;
   thinkingMs: number;
@@ -27,7 +26,7 @@ const RECORD_SECONDS = 40;
 /** Read from the clock, because browsers slow timers down while another tab is in front. */
 let recordingEndsAt = 0;
 const BLANK = {
-  heard: [], partial: "", answer: null, hearingMs: 0, thinkingMs: 0,
+  heard: [], answer: null, hearingMs: 0, thinkingMs: 0,
   topicRight: null, questionRight: null, error: "",
 };
 
@@ -122,13 +121,12 @@ export default function TableTest() {
         for (const line of lines) {
           if (!line) continue;
           const e = JSON.parse(line) as StreamEvent;
-          if (e.type === "partial") patch(id, { partial: e.text });
-          else if (e.type === "final") patch(id, (c) => ({ heard: [...c.heard, e.utterance], partial: "" }));
+          if (e.type === "final") patch(id, (c) => ({ heard: [...c.heard, e.utterance] }));
           else if (e.type === "tapped") patch(id, { status: "thinking" });
           else if (e.type === "error") throw new Error(e.message);
           else {
             ended = true;
-            patch(id, { status: "done", partial: "", answer: e.answer, hearingMs: e.hearingMs, thinkingMs: e.thinkingMs });
+            patch(id, { status: "done", answer: e.answer, hearingMs: e.hearingMs, thinkingMs: e.thinkingMs });
           }
         }
       }
@@ -272,11 +270,10 @@ function Result({ clip: c, who, patch, retry }: { clip: Clip; who: string; patch
   return (
     <div className="result">
       <div className="heard">
-        <h3>{c.status === "listening" ? "Listening at normal speed" : "What Sarvam heard"}</h3>
+        <h3>{c.status === "listening" ? "Listening" : "What Sarvam heard"}</h3>
         <p lang="hi">
           {c.heard.map((u, i) => <span key={i}>{u.text} </span>)}
-          {c.partial && <span className="partial">{c.partial}</span>}
-          {!c.heard.length && !c.partial && (c.status === "done" ? "Nothing." : "…")}
+          {!c.heard.length && (c.status === "done" ? "Nothing." : "…")}
         </p>
       </div>
       <div className="answer">

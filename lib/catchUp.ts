@@ -51,7 +51,7 @@ export async function catchUp(
   o: { apiKey: string; elder: string; names: string[]; signal: AbortSignal },
 ): Promise<CatchUp> {
   const called = o.elder.split(",").map((n) => n.trim()).filter(Boolean);
-  const lines = joinCall(toLines(utterances.map((u) => u.text).join("\n")), called);
+  const lines = joinCall(toLines(joinPieces(utterances.map((u) => u.text), called)), called);
   if (!lines.length) return UNCLEAR;
 
   const base = process.env.SARVAM_BASE_URL ?? "https://api.sarvam.ai";
@@ -93,6 +93,33 @@ export async function catchUp(
 export const toLines = (transcript: string) =>
   transcript.replace(/(\.{2,}|…)\s*/g, " ").split(/(?<=[?!।])\s*|(?<=\.)\s+|\n+/).map((l) => l.trim()).filter((l) => /\p{L}/u.test(l));
 
+const NEAR_CUT = 12; // words: 2 s of fast talk
+
+/** Each piece repeats the last 2 s of the one before. Finds the repeated words and keeps them once. */
+export function joinPieces(texts: string[], called: string[]) {
+  return texts.reduce((before, next) => {
+    const a = before.split(/(?<=\s)/);
+    const b = next.split(/(?<=\s)/);
+    const key = (w: string) => wordsOf(w).join("");
+    const same = (i: number, j: number) => i < a.length && j < b.length && key(a[i]) !== "" && key(a[i]) === key(b[j]);
+    let best = { i: a.length, j: 0, run: 0 };
+    // The repeat is at the very start of the next piece, give or take a half-heard word or two.
+    for (let i = Math.max(0, a.length - NEAR_CUT); i < a.length; i++)
+      for (let j = 0; j < Math.min(3, b.length); j++) {
+        let run = 0;
+        while (same(i + run, j + run)) run++;
+        if (run && run >= best.run) best = { i, j, run };
+      }
+    const { i, j, run } = best;
+    // One matching word is enough only right at the cut.
+    if (!run || (run === 1 && i < a.length - 2)) return `${before}\n${next}`;
+    // The next piece heard these words with more after them, so its version wins, unless it lost her name.
+    const names = (words: string[]) => words.some((w) => spellings(called).includes(key(w)));
+    const lost = names(a.slice(i + run)) && !names(b.slice(j + run, j + run + 4));
+    return lost ? `${before.trimEnd()} ${b.slice(j + run).join("")}` : a.slice(0, i).join("") + b.slice(j).join("");
+  }, "").trim();
+}
+
 const YOU = "आप आपको आपका आपकी आपके आपसे आपने तुम तुमको तुम्हें तुम्हारा तुम्हारी तू तुझे".split(" ");
 
 /**
@@ -110,6 +137,7 @@ export function joinCall(lines: string[], called: string[]) {
       call = line;
     } else {
       const start = call.replace(/[^\p{L}\p{M}\p{N}]+$/u, "");
+      if (call && line.toLowerCase().startsWith(start.toLowerCase())) call = ""; // heard twice
       const gap = YOU.includes(wordsOf(call).at(-1) ?? "") ? " " : ", ";
       out.push(call ? start + gap + line : line);
       call = "";
