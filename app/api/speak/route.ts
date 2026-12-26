@@ -1,4 +1,5 @@
 import { family, NO_KEY } from "@/lib/family";
+import { refuse } from "@/lib/guard";
 import { speak } from "@/lib/speak";
 
 export const runtime = "nodejs";
@@ -8,6 +9,9 @@ const MAX_CHARS = 300;
 
 /** The elder's reply in, speech out. */
 export async function POST(req: Request) {
+  const no = refuse(req, "speak");
+  if (no) return no;
+
   const apiKey = process.env.SARVAM_API_KEY?.trim();
   if (!apiKey) return Response.json({ error: NO_KEY }, { status: 500 });
 

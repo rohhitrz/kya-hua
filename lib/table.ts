@@ -8,7 +8,11 @@ const ROOM_CHUNKS = 100;
 const ECHO_MS = 300; // the room keeps ringing after the phone stops speaking
 const MUTED_CHUNKS = 50; // 5 s of exact zeros: the microphone is switched off
 
-type Piece = { pcm: Blob | null; endedAt: number; text: string; done: Promise<void> };
+const RESUME_MS = 3_000;
+const LATE_MS = 2_000; // how far past its length a reply may run before we call it interrupted
+
+/** Times are clock times. "trying": the request now under way for it, so taps share one instead of adding more. */
+type Piece = { pcm: Blob | null; startedAt: number; endedAt: number; text: string; trying: Promise<void> | null };
 export type Trouble = "stopped" | "muted" | null;
 
 type Options = {
@@ -17,6 +21,14 @@ type Options = {
   /** 0 to 1, ten times a second. */
   onLevel: (level: number) => void;
   onTrouble: (trouble: Trouble) => void;
+};
+
+const inTime = <T>(work: Promise<T>, ms: number) => {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, fail) => {
+    timer = setTimeout(() => fail(new Error("The phone could not finish speaking.")), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 };
 
 /** Listens to the table from the moment the family presses start until they press stop. */
@@ -29,6 +41,8 @@ export class Table {
   private room: number[] = []; // loudness of the last 10 s
   private reply: Int16Array<ArrayBuffer>[] | null = null; // set while she is speaking her reply
   private speaking = false;
+  private shown: string | null = null; // the question on her screen
+  private answered: { heard: string; at: number } | null = null; // the last one she replied to, and when
   private voices = new Map<string, Promise<AudioBuffer>>();
   private trouble: Trouble = null;
   private watch: ReturnType<typeof setInterval> | undefined;
@@ -38,13 +52,14 @@ export class Table {
     private ctx: AudioContext,
     private speaker: AudioContext,
     private stream: MediaStream,
+    private source: MediaStreamAudioSourceNode,
     private o: Options,
   ) {}
 
   /** Must be called from a tap: phones only open the microphone then. */
   static async open(o: Options) {
     if (!navigator.mediaDevices) throw new Error("The microphone needs a secure (https) page.");
-    const ctx = new AudioContext({ sampleRate: RATE });
+    let ctx = new AudioContext({ sampleRate: RATE });
     const speaker = new AudioContext(); // opened now, because phones allow sound only from a tap
     let stream: MediaStream | undefined;
     try {
@@ -52,9 +67,18 @@ export class Table {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
       });
+      let source: MediaStreamAudioSourceNode;
+      try {
+        source = ctx.createMediaStreamSource(stream);
+      } catch {
+        // Firefox refuses a context at another rate than the microphone's (Mozilla bug 1674892). table-mic.js then resamples.
+        void ctx.close();
+        ctx = new AudioContext();
+        source = ctx.createMediaStreamSource(stream);
+      }
       await ctx.audioWorklet.addModule("/table-mic.js");
       await Promise.all([ctx.resume(), speaker.resume()]);
-      const table = new Table(ctx, speaker, stream, o);
+      const table = new Table(ctx, speaker, stream, source, o);
       table.start();
       return table;
     } catch (e) {
@@ -67,7 +91,7 @@ export class Table {
 
   private start() {
     const mic = new AudioWorkletNode(this.ctx, "table-mic", { numberOfOutputs: 0 });
-    this.ctx.createMediaStreamSource(this.stream).connect(mic);
+    this.source.connect(mic);
     mic.port.onmessage = (e: MessageEvent<Int16Array<ArrayBuffer>>) => this.hear(e.data);
     this.lastChunkAt = Date.now();
     this.watch = setInterval(() => this.check(), 1000);
@@ -79,6 +103,7 @@ export class Table {
   private wake = async () => {
     if (document.visibilityState !== "visible") return;
     void this.ctx.resume().catch(() => {});
+    void this.speaker.resume().catch(() => {});
     const lock = await navigator.wakeLock?.request("screen").catch(() => null);
     if (this.off.signal.aborted) void lock?.release();
     else this.lock = lock ?? null;
@@ -86,6 +111,8 @@ export class Table {
 
   private hear(chunk: Int16Array<ArrayBuffer>) {
     if (this.off.signal.aborted) return;
+    // A call or a locked screen came in between. What was heard before it is not part of what comes now.
+    if (Date.now() - this.lastChunkAt > NO_AUDIO_MS) this.send(this.cutter.flush(true));
     const level = rms(chunk);
     this.lastChunkAt = Date.now();
     this.zeros = level === 0 ? this.zeros + 1 : 0;
@@ -112,17 +139,29 @@ export class Table {
   }
 
   private send(pcm: Int16Array<ArrayBuffer> | null) {
-    if (!pcm) return;
-    const piece: Piece = { pcm: new Blob([pcm]), endedAt: Date.now(), text: "", done: Promise.resolve() };
+    const piece = this.piece(pcm);
+    if (!piece) return;
     // A failure here is quiet: the audio is kept and tried again when she taps.
-    piece.done = this.transcribe(piece).catch(() => {});
+    this.transcribe(piece).catch(() => {});
     this.pieces.push(piece);
+  }
+
+  /** The audio ended with the last chunk heard, which can be long before now. */
+  private piece(pcm: Int16Array<ArrayBuffer> | null): Piece | null {
+    const endedAt = this.lastChunkAt;
+    if (!pcm || Date.now() - endedAt >= REMEMBER_MS) return null;
+    return { pcm: new Blob([pcm]), startedAt: endedAt - (pcm.length / RATE) * 1000, endedAt, text: "", trying: null };
   }
 
   private async transcribe(piece: Piece) {
     if (!piece.pcm) return;
-    piece.text = await this.words(piece.pcm);
-    piece.pcm = null;
+    piece.trying ??= this.words(piece.pcm)
+      .then((text) => {
+        piece.text = text;
+        piece.pcm = null;
+      })
+      .finally(() => (piece.trying = null));
+    return piece.trying;
   }
 
   private async words(pcm: Blob) {
@@ -147,16 +186,22 @@ export class Table {
 
   /** She tapped. */
   async whatHappened(): Promise<CatchUp> {
-    this.send(this.cutter.flush());
     this.forget();
-    const pieces = [...this.pieces];
-    await Promise.all(pieces.map((p) => p.done));
+    // The unfinished piece is read from a copy and goes on, so her tap never splits a sentence for the next one.
+    const tail = this.piece(this.cutter.peek());
+    const pieces = tail ? [...this.pieces, tail] : [...this.pieces];
+    await Promise.all(pieces.map((p) => p.trying?.catch(() => {})));
     // If part of the last minute is still missing, say so rather than answer from half of it.
     await Promise.all(pieces.map((p) => this.transcribe(p)));
-    const heard = pieces.map((p) => p.text).filter(Boolean);
+    this.shown = null;
+    const heard = pieces
+      .filter((p) => p.text)
+      .map((p) => ({ text: p.text, start: p.startedAt / 1000, end: p.endedAt / 1000 }));
     if (!heard.length) return { clear: false, topic: "", quote: "", question: null, dropped: [] };
-    const asked = JSON.stringify({ heard, elder: this.o.elder, names: this.o.names });
-    return (await this.post("/api/answer", asked)).json();
+    const asked = JSON.stringify({ heard, elder: this.o.elder, names: this.o.names, answered: this.answered });
+    const answer: CatchUp = await (await this.post("/api/answer", asked)).json();
+    this.shown = answer.question?.heard ?? null;
+    return answer;
   }
 
   /** From here until endReply, the microphone belongs to her and not to the table. */
@@ -194,23 +239,30 @@ export class Table {
     for (const text of texts) void this.voice(text);
   }
 
-  /** Says it aloud. Finishes when the phone has stopped speaking. */
-  async say(text: string) {
+  /**
+   * Says it aloud. Finishes when the phone has stopped speaking, and fails if a call or a locked screen cut it off.
+   * "answers": this settles the question on her screen, so it is not shown again.
+   */
+  async say(text: string, answers = true) {
     const audio = await this.voice(text);
-    await this.speaker.resume();
+    await inTime(this.speaker.resume(), RESUME_MS);
     this.send(this.cutter.flush(true));
+    const at = Date.now() / 1000;
     this.speaking = true;
+    const source = this.speaker.createBufferSource();
     try {
-      const source = this.speaker.createBufferSource();
       source.buffer = audio;
       source.connect(this.speaker.destination);
-      await new Promise<void>((done) => {
+      const ended = new Promise<void>((done) => {
         source.onended = () => done();
         this.off.signal.addEventListener("abort", () => done(), { once: true });
-        source.start();
       });
+      source.start();
+      await inTime(ended, audio.duration * 1000 + LATE_MS);
+      if (answers && this.shown) this.answered = { heard: this.shown, at };
       await new Promise((done) => setTimeout(done, ECHO_MS));
     } finally {
+      source.disconnect(); // so a cut-off reply does not play later
       this.speaking = false;
     }
   }

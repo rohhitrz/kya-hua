@@ -53,16 +53,16 @@ export function Reply({ table, canRecord, onBusy }: { table: Table; canRecord: b
     }
   }
 
-  async function say(text: string, retry: (note: string) => Step) {
+  async function say(text: string, retry: (note: string) => Step, answers = true) {
     go({ at: "speaking", text });
     try {
-      await table.say(text);
+      await table.say(text, answers);
       go({ at: "said", text });
     } catch {
       go(retry("अभी नहीं बोल पाया। फिर से दबाइए।"));
     }
   }
-  const tapReply = (text: string) => void say(text, (note) => ({ at: "choose", note }));
+  const tapReply = (text: string, answers = true) => void say(text, (note) => ({ at: "choose", note }), answers);
 
   if (step.at === "recording")
     return (
@@ -95,7 +95,7 @@ export function Reply({ table, canRecord, onBusy }: { table: Table; canRecord: b
       {step.note && <p>{step.note}</p>}
       <button onClick={() => tapReply(YES)}>हाँ</button>
       <button onClick={() => tapReply(NO)}>नहीं</button>
-      <button className={canRecord ? undefined : css.wide} onClick={() => tapReply(AGAIN)}>फिर से बोलो</button>
+      <button className={canRecord ? undefined : css.wide} onClick={() => tapReply(AGAIN, false)}>फिर से बोलो</button>
       {canRecord && <button className={css.main} onClick={record}>बोलकर जवाब</button>}
     </div>
   );

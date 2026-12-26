@@ -73,6 +73,8 @@ npm run dev
 
 Open http://localhost:3210/dadi for Dadi's screen, or http://localhost:3210 for the clip test. On a phone, the microphone works only over https.
 
+Before opening it on a phone or putting it online, set `FAMILY_CODE` (8 characters or more) in `.env.local` or on the host, and restart. Each phone asks for the code once and remembers it for 30 days. Without a code, the app opens only on the computer running `npm run dev`, so nobody else can spend your Sarvam credits. Calls are also limited per minute. The count is kept in memory, so on a host that runs several copies each copy has its own limit.
+
 ## Privacy
 
 Speech goes to Sarvam to be transcribed, and Dadi's replies go there to be spoken. This app doesn't store them. Dadi's screen keeps only about the last minute, in the phone's memory, and forgets it when you stop.

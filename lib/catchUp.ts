@@ -48,17 +48,23 @@ Rules:
 /** https://docs.sarvam.ai/api/token-factory/chat-completions */
 export async function catchUp(
   utterances: Utterance[],
-  o: { apiKey: string; elder: string; names: string[]; signal: AbortSignal },
+  o: { apiKey: string; elder: string; names: string[]; answered?: Answered | null; signal: AbortSignal },
 ): Promise<CatchUp> {
   const called = o.elder.split(",").map((n) => n.trim()).filter(Boolean);
-  const lines = joinCall(toLines(joinPieces(utterances.map((u) => u.text), called)), called);
+  const { answered } = o;
+  const read = (us: Utterance[]) =>
+    joinCall(toLines(joinPieces(us.map((u) => u.text), called, o.names)), called, o.names);
+  const heard = dropStrayNames(utterances, [...called, ...o.names]);
+  const beforeReply = (u: Utterance) => !!answered && u.end !== null && u.end <= answered.at;
+  const old = read(heard.filter(beforeReply)); // read apart: her reply came in between
+  const lines = [...old, ...read(heard.filter((u) => !beforeReply(u)))];
   if (!lines.length) return UNCLEAR;
 
   const base = process.env.SARVAM_BASE_URL ?? "https://api.sarvam.ai";
   const res = await fetch(`${base}/v2/chat/completions`, {
     method: "POST",
     headers: { "api-subscription-key": o.apiKey, "content-type": "application/json" },
-    signal: AbortSignal.any([o.signal, AbortSignal.timeout(30_000)]),
+    signal: AbortSignal.any([o.signal, AbortSignal.timeout(15_000)]),
     body: JSON.stringify({
       model: "sarvam-105b",
       reasoning_effort: "none", // thinking off: the elder is waiting (null still reasons)
@@ -86,7 +92,26 @@ export async function catchUp(
   } catch {
     throw new Error("Sarvam 105B did not return valid JSON.");
   }
-  return checked(raw, lines, called);
+  return checked(raw, lines, called, o.names, answered ? { heard: answered.heard, lines: old.length } : null);
+}
+
+/** The last question she replied to, and when, on the same clock as the utterances. */
+export type Answered = { heard: string; at: number };
+
+const CALL_PAUSE = 3; // seconds
+
+/**
+ * A piece that is nothing but names is usually what noise turns into. It is kept only when speech follows
+ * straight after, because "दादी!" / "चाय पियोगी?" can land in two pieces.
+ */
+export function dropStrayNames(utterances: Utterance[], people: string[]) {
+  const kept: Utterance[] = [];
+  for (const u of [...utterances].reverse()) {
+    const next = kept[0];
+    const follows = next && (next.start === null || u.end === null || next.start - u.end <= CALL_PAUSE);
+    if (!onlyNames(u.text, people) || (wordsOf(u.text).length && follows)) kept.unshift(u);
+  }
+  return kept;
 }
 
 /** Saaras ends a piece with "..." when it cuts mid-sentence, so those are joined back first. */
@@ -96,7 +121,7 @@ export const toLines = (transcript: string) =>
 const NEAR_CUT = 12; // words: 2 s of fast talk
 
 /** Each piece repeats the last 2 s of the one before. Finds the repeated words and keeps them once. */
-export function joinPieces(texts: string[], called: string[]) {
+export function joinPieces(texts: string[], called: string[], others: string[] = []) {
   return texts.reduce((before, next) => {
     const a = before.split(/(?<=\s)/);
     const b = next.split(/(?<=\s)/);
@@ -116,7 +141,9 @@ export function joinPieces(texts: string[], called: string[]) {
     // The next piece heard these words with more after them, so its version wins, unless it lost her name.
     const names = (words: string[]) => words.some((w) => spellings(called).includes(key(w)));
     const lost = names(a.slice(i + run)) && !names(b.slice(j + run, j + run + 4));
-    return lost ? `${before.trimEnd()} ${b.slice(j + run).join("")}` : a.slice(0, i).join("") + b.slice(j).join("");
+    if (!lost) return a.slice(0, i).join("") + b.slice(j).join("");
+    const rest = b.slice(j + run).join("");
+    return `${before.trimEnd()}${callsAnother(rest, called, others) ? "\n" : " "}${rest}`;
   }, "").trim();
 }
 
@@ -124,9 +151,9 @@ const YOU = "आप आपको आपका आपकी आपके आप�
 
 /**
  * "दादी।" / "ये photo कौन से साल की है?" is one call split by a pause, and so is "दादी, आप?" / "Friday को आएँगी?".
- * Each is read as one line.
+ * Each is read as one line, unless the second half may be for someone else: "दादी।" / "रिया, चाय बनाओगी?".
  */
-export function joinCall(lines: string[], called: string[]) {
+export function joinCall(lines: string[], called: string[], others: string[] = []) {
   const out: string[] = [];
   let call = "";
   for (const line of lines) {
@@ -138,6 +165,10 @@ export function joinCall(lines: string[], called: string[]) {
     } else {
       const start = call.replace(/[^\p{L}\p{M}\p{N}]+$/u, "");
       if (call && line.toLowerCase().startsWith(start.toLowerCase())) call = ""; // heard twice
+      else if (call && (callsAnother(line, called, others) || (!spellings(called).includes(words[0]) && isPerson(words[0], others)))) {
+        out.push(call);
+        call = "";
+      }
       const gap = YOU.includes(wordsOf(call).at(-1) ?? "") ? " " : ", ";
       out.push(call ? start + gap + line : line);
       call = "";
@@ -149,17 +180,32 @@ export function joinCall(lines: string[], called: string[]) {
 /**
  * The model only points at lines, so every quote and question is the exact words heard.
  * A question stands only if the elder is called by name in that line or the one before.
+ * "answered": the question she last replied to, and how many of the lines came before her reply.
  */
-export function checked(raw: Record<string, unknown>, lines: string[], called: string[]): CatchUp {
+export function checked(
+  raw: Record<string, unknown>,
+  lines: string[],
+  called: string[],
+  others: string[] = [],
+  answered: { heard: string; lines: number } | null = null,
+): CatchUp {
   const at = (n: unknown) => (typeof n === "number" ? lines[n - 1] : undefined);
   const dropped: string[] = [];
 
+  const asked = (Array.isArray(raw.questions) ? raw.questions : []).filter((q) => q?.asked_to === "elder");
+  // Her reply settled that question and the ones before it. The same words said again after her reply are new.
+  const settled = asked
+    .filter((q) => answered && q.line <= answered.lines && sameQuestion(at(q.line) ?? "", answered.heard, called))
+    .reduce((last, q) => Math.max(last, q.line), 0);
+
   let question: CatchUp["question"] = null;
-  for (const q of Array.isArray(raw.questions) ? raw.questions : []) {
-    if (q?.asked_to !== "elder") continue;
+  for (const q of asked) {
+    if (q.line <= settled) continue;
     const heard = at(q.line);
     // Her name in the line itself decides; otherwise look one line back ("दादी, सुनो। चाय पियोगी?").
-    if (heard && (callsElder(heard, called) ?? callsElder(at(q.line - 1) ?? "", called))) question = { heard };
+    const toHer = (line: string) =>
+      callsElder(line, called) ?? (!callsAnother(line, called, others) && callsElder(at(q.line - 1) ?? "", called));
+    if (heard && toHer(heard)) question = { heard };
     else dropped.push(`Question: ${heard ?? "(no such line)"}`);
   }
 
@@ -173,15 +219,58 @@ export function checked(raw: Record<string, unknown>, lines: string[], called: s
 const HINDI: Record<string, string[]> = {
   dadi: ["दादी"], nani: ["नानी"], dada: ["दादा"], nana: ["नाना"], amma: ["अम्मा"],
   maa: ["माँ", "मां"], ma: ["माँ", "मां"], mummy: ["मम्मी"], papa: ["पापा"],
-  baba: ["बाबा"], babuji: ["बाबूजी"], aaji: ["आजी"], thakuma: ["ठाकुमा"],
+  baba: ["बाबा"], babuji: ["बाबूजी"], aaji: ["आजी"], thakuma: ["ठाकुमा"], dadu: ["दादू"], nanu: ["नानू"],
 };
 /** "दादी की दवाई" talks about her; "दादी, दवाई ली?" talks to her. */
 const ABOUT = new Set("का की के को ने से में पर तो भी वाला वाली वाले".split(" "));
 
+const KNOWN = new Set([...Object.keys(HINDI), ...Object.values(HINDI).flat()].map((n) => n.normalize("NFC")));
+
+/** "Dada ji", "dadaji" and "दादाजी" are all "दादा", with or without the "जी". */
 const spellings = (called: string[]) =>
-  called.flatMap((n) => [n.toLowerCase(), ...(HINDI[n.toLowerCase()] ?? [])]).map((n) => n.normalize("NFC"));
+  called.flatMap((name) => {
+    const typed = name.normalize("NFC").toLowerCase().trim();
+    const plain = typed.replace(/\s*(ji|जी)$/, "");
+    const base = /\s/.test(typed) || KNOWN.has(plain) ? plain : typed;
+    return [typed, base, ...(HINDI[base] ?? [])].flatMap((n) => [n, `${n}जी`, `${n}ji`]).map((n) => n.normalize("NFC"));
+  });
 const wordsOf = (line: string) =>
   line.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+
+/** Words people start with that are not a name: "अच्छा, चाय पियोगी?". */
+const OPENERS = new Set(
+  `अच्छा सुनो सुनिए सुनना सुन हाँ हां नहीं ना अरे ओ जी देखो देखिए बताओ बताइए बोलो बोलिए चलो चलिए ठीक तो और आज कल अब अभी
+  वैसे फिर शायद मतलब लो लीजिए आओ आइए बैठो बैठिए रुको रुकिए प्लीज़ please ok okay accha achha haan arey are suno sorry hello listen so well`
+    .normalize("NFC").split(/\s+/).concat(YOU),
+);
+const KIN = `पापा मम्मी माँ मां भैया भाभी दीदी चाचा चाची मामा मामी बुआ मौसी मौसा ताऊ ताई बेटा बेटी बच्चों`.normalize("NFC").split(" ");
+
+const isPerson = (word: string | undefined, others: string[]) =>
+  !!word && [...KIN, ...Object.values(HINDI).flat(), ...spellings(others)].includes(word);
+
+/**
+ * Does the line call someone who is not the elder? "रिया, चाय बनाओगी?" or "चाय बनाओगी, पापा?".
+ * Names are often not typed in, so any single word before a comma counts unless it is a usual opener.
+ */
+function callsAnother(line: string, called: string[], others: string[]) {
+  const mine = [...spellings(called), "जी", "ji"];
+  const words = (s: string | undefined) => wordsOf(s ?? "").filter((w) => !mine.includes(w));
+  const first = words(line.match(/^([^,!।.?]+)[,!।.]/)?.[1]);
+  const last = words(line.match(/,([^,]+)$/)?.[1]);
+  return (
+    (first.length === 1 && !OPENERS.has(first[0])) ||
+    (first.length === 2 && first.some((w) => isPerson(w, others))) ||
+    (last.length === 1 && isPerson(last[0], others))
+  );
+}
+
+/** The same question can come back a little longer when its audio is heard again: a tap can stop at "चाय पियो", mid-word. */
+function sameQuestion(a: string, b: string, called: string[]) {
+  const words = (s: string) => new Set(wordsOf(s).filter((w) => !spellings(called).includes(w)));
+  const [x, y] = [words(a), words(b)];
+  const shared = [...x].filter((w) => [...y].some((v) => v.startsWith(w) || w.startsWith(v))).length;
+  return x.size && y.size ? shared / Math.min(x.size, y.size) >= 0.6 : x.size === y.size;
+}
 
 /** Also true for the stray "अम्मा।" Saaras can write when it hears only noise. */
 export function onlyNames(line: string, people: string[]) {

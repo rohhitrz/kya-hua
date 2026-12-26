@@ -51,14 +51,22 @@ export class Cutter {
     return quietMoment(this.loudness) ? this.flush() : null;
   }
 
-  /** Whatever has been heard since the last cut: used the moment she taps. "gap": listening pauses here. */
+  /** Ends the piece here. "gap": listening pauses, so the next piece has nothing to do with this one. */
   flush(gap = false): Int16Array<ArrayBuffer> | null {
-    const { loudness } = this;
-    const chunks = [...this.leadIn, ...this.chunks];
-    this.leadIn = gap || !this.lead ? [] : chunks.slice(-this.lead);
+    const piece = this.peek();
+    this.leadIn = gap || !this.lead ? [] : [...this.leadIn, ...this.chunks].slice(-this.lead);
     this.chunks = [];
     this.loudness = [];
-    if (!canHear(loudness, this.recent)) return null;
+    return piece;
+  }
+
+  /**
+   * A copy of what has been heard since the last cut, used the moment she taps. The piece itself goes on,
+   * so a tap in the middle of a sentence does not split it, and a word too short to judge yet is not lost.
+   */
+  peek(): Int16Array<ArrayBuffer> | null {
+    if (!canHear(this.loudness, this.recent)) return null;
+    const chunks = [...this.leadIn, ...this.chunks];
     const piece = new Int16Array(chunks.reduce((n, c) => n + c.length, 0));
     let at = 0;
     for (const c of chunks) {

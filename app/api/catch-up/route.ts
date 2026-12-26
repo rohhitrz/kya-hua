@@ -1,17 +1,22 @@
-import { catchUp, onlyNames } from "@/lib/catchUp";
+import { catchUp } from "@/lib/catchUp";
 import { family } from "@/lib/family";
+import { refuse } from "@/lib/guard";
 import { Cutter } from "@/lib/pieces";
 import { transcribe } from "@/lib/transcribe";
-import type { StreamEvent } from "@/lib/types";
+import type { StreamEvent, Utterance } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const MAX_BYTES = 90 * 32_000; // 90 seconds
+const RATE = 16_000;
 const CHUNK = 1600; // samples: 100 ms
 
 /** A recorded clip goes through the same cutting and checks as the live microphone on /dadi. */
 export async function POST(req: Request) {
+  const no = refuse(req, "catch-up");
+  if (no) return no;
+
   const apiKey = process.env.SARVAM_API_KEY?.trim();
   if (!apiKey)
     return Response.json(
@@ -41,25 +46,26 @@ export async function POST(req: Request) {
       };
       try {
         const cutter = new Cutter();
-        const pieces: Int16Array<ArrayBuffer>[] = [];
+        const pieces: { pcm: Int16Array<ArrayBuffer>; end: number }[] = [];
         for (let at = 0; at < samples.length; at += CHUNK) {
-          const piece = cutter.push(samples.slice(at, at + CHUNK));
-          if (piece) pieces.push(piece);
+          const pcm = cutter.push(samples.slice(at, at + CHUNK));
+          if (pcm) pieces.push({ pcm, end: (at + CHUNK) / RATE });
         }
         const last = cutter.flush();
-        const hear = (piece: Int16Array<ArrayBuffer>) =>
-          transcribe(new Blob([piece]), { apiKey, names: others, signal: stop.signal });
+        const hear = async ({ pcm, end }: (typeof pieces)[number]): Promise<Utterance> => ({
+          text: await transcribe(new Blob([pcm]), { apiKey, names: others, signal: stop.signal }),
+          start: end - pcm.length / RATE,
+          end,
+        });
 
         const heard = await Promise.all(pieces.map(hear));
         // At a real table those were done while people talked. Only the last piece is still to come when she taps.
         const tappedAt = Date.now();
         send({ type: "tapped" });
-        if (last) heard.push(await hear(last));
+        if (last) heard.push(await hear({ pcm: last, end: samples.length / RATE }));
         const heardAt = Date.now();
 
-        const utterances = heard
-          .filter((text) => !onlyNames(text, [...called, ...others]))
-          .map((text) => ({ text, start: null, end: null }));
+        const utterances = heard.filter((u) => u.text);
         for (const utterance of utterances) send({ type: "final", utterance });
         const answer = await catchUp(utterances, { apiKey, elder: called.join(","), names: others, signal: stop.signal });
         send({

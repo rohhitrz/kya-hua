@@ -20,6 +20,7 @@ export function DadiScreen() {
   const [replying, setReplying] = useState(false);
   const table = useRef<Table | null>(null);
   const screen = useRef<HTMLElement>(null);
+  const attempt = useRef(0); // moves on at every start, stop and exit, so a late microphone is not kept
 
   useEffect(() => {
     try {
@@ -27,10 +28,15 @@ export function DadiScreen() {
       if (saved?.elder) setElder(saved.elder);
       if (saved?.names) setNames(saved.names);
     } catch {}
-    return () => table.current?.close();
+    return () => {
+      attempt.current++;
+      table.current?.close();
+      table.current = null;
+    };
   }, []);
 
   async function start() {
+    const mine = ++attempt.current;
     setProblem("");
     setOpening(true);
     try {
@@ -38,17 +44,21 @@ export function DadiScreen() {
     } catch {}
     try {
       table.current?.close();
-      table.current = await Table.open({
+      table.current = null;
+      const opened = await Table.open({
         elder,
         names,
         onLevel: (level) => screen.current?.style.setProperty("--level", level.toFixed(2)),
         onTrouble: setTrouble,
       });
+      if (attempt.current !== mine) return opened.close();
+      table.current = opened;
       setTrouble(null);
       setReplying(false);
       setAnswer(null); // what was said before the gap is gone
       setOn(true);
     } catch (e) {
+      if (attempt.current !== mine) return;
       const blocked = e instanceof DOMException && e.name === "NotAllowedError";
       setProblem(
         blocked
@@ -61,8 +71,10 @@ export function DadiScreen() {
   }
 
   function stop() {
+    attempt.current++;
     table.current?.close();
     table.current = null;
+    setOpening(false);
     setOn(false);
     setAnswer(null);
     setReplying(false);

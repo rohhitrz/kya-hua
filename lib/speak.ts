@@ -1,8 +1,16 @@
-const MEN = ["dada", "nana", "papa", "baba", "babuji", "दादा", "नाना", "पापा", "बाबा", "बाबूजी"];
+const MEN = [
+  "dada", "dadu", "dadoo", "nana", "nanu", "nanoo", "papa", "baba", "babu", "pita", "bapu", "abba", "abbu", "appa", "ajoba",
+  "tau", "chacha", "kaka", "दादा", "दादू", "नाना", "नानू", "पापा", "बाबा", "बाबू", "पिता", "बापू", "अब्बा", "अब्बू", "अप्पा",
+  "आजोबा", "ताऊ", "चाचा", "काका",
+];
+
+/** Also true for "Dada ji", "dadaji" and "Ramesh Dada". */
+const isMan = (name: string) =>
+  name.normalize("NFC").toLowerCase().split(/[\s.-]+/).some((w) => MEN.includes(w) || MEN.includes(w.replace(/(ji|jee|जी)$/, "")));
 
 /** Her words -> speech, with Bulbul. https://docs.sarvam.ai/api-reference/text-to-speech/convert */
 export async function speak(text: string, o: { apiKey: string; called: string[]; signal: AbortSignal }) {
-  const man = o.called.some((n) => MEN.includes(n.toLowerCase()));
+  const man = o.called.some(isMan);
   const base = process.env.SARVAM_BASE_URL ?? "https://api.sarvam.ai";
   const res = await fetch(`${base}/text-to-speech`, {
     method: "POST",

@@ -1,5 +1,5 @@
-import { onlyNames } from "@/lib/catchUp";
 import { family, NO_KEY } from "@/lib/family";
+import { refuse } from "@/lib/guard";
 import { transcribe } from "@/lib/transcribe";
 
 export const runtime = "nodejs";
@@ -9,6 +9,9 @@ const MAX_BYTES = 20 * 32_000; // pieces are cut at 16 s
 
 /** One piece of live talk in, its words out. Nothing is stored. */
 export async function POST(req: Request) {
+  const no = refuse(req, "hear");
+  if (no) return no;
+
   const apiKey = process.env.SARVAM_API_KEY?.trim();
   if (!apiKey) return Response.json({ error: NO_KEY }, { status: 500 });
 
@@ -17,12 +20,11 @@ export async function POST(req: Request) {
   if (!(pcm instanceof Blob) || !pcm.size) return Response.json({ error: "No audio." }, { status: 400 });
   if (pcm.size > MAX_BYTES) return Response.json({ error: "That piece is too long." }, { status: 413 });
 
-  const { called, others } = family(form?.get("elder"), form?.get("names"));
+  const { others } = family(form?.get("elder"), form?.get("names"));
   try {
     // Her own name is not passed as a hint: it makes Saaras hear "Dadi" in "दाई" or "daddy".
-    const text = await transcribe(pcm, { apiKey, names: others, signal: req.signal });
-    // A piece that is nothing but names is what noise turns into. It tells her nothing, so drop it.
-    return Response.json({ text: onlyNames(text, [...called, ...others]) ? "" : text });
+    // Nothing is filtered here: "दादी!" may be the start of a question, and "जी" may be her whole reply.
+    return Response.json({ text: await transcribe(pcm, { apiKey, names: others, signal: req.signal }) });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "Something went wrong." }, { status: 502 });
   }

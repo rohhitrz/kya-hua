@@ -1,3 +1,4 @@
+/** Times are in seconds, on any clock, as long as one request uses the same one throughout. */
 export type Utterance = { text: string; start: number | null; end: number | null };
 
 export type CatchUp = {
