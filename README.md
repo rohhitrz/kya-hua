@@ -6,6 +6,12 @@ Everyone at dinner laughs. Dadi can't hear well, so she smiles anyway. One tap s
 
 **[Watch the 53-second concept video](demo/kya-hua-concept.mp4)** (Hindi, with English subtitles). It is an animation of the finished idea, not a recording of the app. The narration is Sarvam Bulbul.
 
+## Try the sample dinner
+
+Open `/sample`. It needs no code, login or microphone. Play a 46-second dinner made with computer voices, tap **क्या हुआ?** at any moment, and answer the question Dadi is asked. What was really said is on the page, in Hindi and English, so you can check the answers.
+
+The answers were saved in advance, one for every second, by running this app's own code on the recording (`scripts/sample-dinner.mjs`). Nobody edited them. The page therefore uses no Sarvam credits and can't hit a rate limit. The recording went in directly, not through a microphone, so a real table is harder.
+
 ## Dadi's screen
 
 Open `/dadi`, enter what the family calls her, and put the phone on the table.
@@ -23,9 +29,9 @@ It helps only elders who can read Hindi.
 
 | Check | Result |
 |---|---|
-| Topic right | 29 of 30 (one added a feeling nobody mentioned) |
+| Topic right | 30 of 30 |
 | Invented or wrong questions | 0 |
-| Questions to Dadi found | 15 of 18 |
+| Questions to Dadi found | 16 of 18 |
 | Typical wait after tapping | 0.8 seconds (longest 1.8) |
 
 Her name is not given to Saaras as a hint word. With the hint it caught 17 of 18, but it also heard "Dadi" or "Amma" in 9 of 48 short clips of similar words such as "दाई" and "daddy". Without it, 0 of 48. Missing a question is better than inventing one.
@@ -40,7 +46,7 @@ Her name is not given to Saaras as a hint word. With the hint it caught 17 of 18
 
 This check is for steady noise such as fans. A TV or another conversation nearby can still get through.
 
-We used some of these scenes while building, so real family talk will be harder.
+We used these scenes while building, and chose the wording of the instructions to Sarvam 105B by comparing results on them. Real family talk will be harder. The wait was measured before that last wording change.
 
 ## How the clip test works
 
@@ -71,9 +77,9 @@ cp .env.example .env.local   # then paste your key into .env.local
 npm run dev
 ```
 
-Open http://localhost:3210/dadi for Dadi's screen, or http://localhost:3210 for the clip test. On a phone, the microphone works only over https.
+Open http://localhost:3210/sample for the sample dinner, http://localhost:3210/dadi for Dadi's screen, or http://localhost:3210 for the clip test. On a phone, the microphone works only over https.
 
-Before opening it on a phone or putting it online, set `FAMILY_CODE` (8 characters or more) in `.env.local` or on the host, and restart. Each phone asks for the code once and remembers it for 30 days. Without a code, the app opens only on the computer running `npm run dev`, so nobody else can spend your Sarvam credits. Calls are also limited per minute. The count is kept in memory, so on a host that runs several copies each copy has its own limit.
+Before opening it on a phone or putting it online, set `FAMILY_CODE` (8 characters or more) in `.env.local` or on the host, and restart. The sample dinner stays open to everyone, because it spends nothing. Everything else needs the code: each phone asks for it once and remembers it for 30 days. Without a code, the app opens only on the computer running `npm run dev`, so nobody else can spend your Sarvam credits. Calls are also limited per minute. The count is kept in memory, so on a host that runs several copies each copy has its own limit.
 
 ## Privacy
 

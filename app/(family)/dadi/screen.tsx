@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Table, type Trouble } from "@/lib/table";
 import type { CatchUp } from "@/lib/types";
-import { Reply } from "./reply";
+import { Answer } from "./answer";
 import css from "./dadi.module.css";
 
 const SAVED = "kya-hua-family";
@@ -141,29 +141,14 @@ export function DadiScreen() {
       </div>
 
       {open && (
-        <section className={css.answer} lang="hi" aria-live="polite">
-          {problem ? (
-            <>
-              <p className={css.topic}>अभी नहीं बता पाया। फिर से दबाइए।</p>
-              <p className={css.small} lang="en">{problem}</p>
-            </>
-          ) : (
-            <>
-              {/* While she replies, only the question and her reply are on screen. */}
-              {!replying && <p className={css.topic}>{answer?.clear ? answer.topic : "ठीक से सुनाई नहीं दिया।"}</p>}
-              {!replying && answer?.clear && <blockquote>“{answer.quote}”</blockquote>}
-              {answer?.question && (
-                <div className={css.asked}>
-                  <p>आपसे पूछा</p>
-                  <strong>{answer.question.heard}</strong>
-                </div>
-              )}
-              {answer?.question && table.current && (
-                <Reply table={table.current} canRecord={!trouble} onBusy={setReplying} />
-              )}
-            </>
-          )}
-        </section>
+        <Answer
+          answer={answer}
+          problem={problem}
+          table={table.current}
+          canRecord={!trouble}
+          replying={replying}
+          onReplying={setReplying}
+        />
       )}
 
       <div className={css.press} hidden={replying}>

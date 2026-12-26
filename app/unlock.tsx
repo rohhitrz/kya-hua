@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 /** Shown instead of any page until this browser has the family code. */
@@ -29,6 +30,9 @@ export function Unlock({ ready }: { ready: boolean }) {
           {ready
             ? "Enter the family code to use this app."
             : "This app is locked because it has no family code yet. Set FAMILY_CODE (8 characters or more) on the server, then restart it."}
+        </p>
+        <p>
+          No code? <Link href="/sample">Try the sample dinner</Link>. It needs no code and no microphone.
         </p>
       </header>
       {ready && (

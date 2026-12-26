@@ -1,0 +1,45 @@
+.page {
+  max-width: 1080px; padding: 40px 24px 80px; gap: 24px 64px; align-items: start;
+  grid-template-columns: minmax(0, 1fr) 390px; grid-template-rows: auto auto 1fr;
+}
+.intro, .player, .more { grid-column: 1; }
+.intro h1 { font-size: 48px; line-height: 1.1; }
+.intro p, .more p { margin: 12px 0 0; max-width: 60ch; }
+.intro .label { display: inline-block; padding: 4px 12px; border-radius: 6px; background: var(--haldi); color: var(--ink); font-weight: 600; }
+
+.player { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.player .play { min-height: 52px; padding: 8px 24px; border: 0; border-radius: 26px; background: var(--leaf); color: #fff; }
+.player .play:hover { background: #17523a; }
+.player .again { border: 0; padding: 8px 4px; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+.player progress { flex: 1 1 100px; min-width: 60px; height: 8px; border: 0; border-radius: 4px; background: #cfdad2; overflow: hidden; appearance: none; }
+.player progress::-webkit-progress-bar { background: #cfdad2; }
+.player progress::-webkit-progress-value { background: var(--leaf); }
+.player progress::-moz-progress-bar { background: var(--leaf); }
+.time { font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.problem { flex-basis: 100%; margin: 0; color: var(--alert); font-weight: 600; }
+
+/* Her phone. container-type lets her screen size itself to this box. */
+.phone {
+  grid-column: 2; grid-row: 1 / -1; position: sticky; top: 24px; container-type: size;
+  height: min(780px, calc(100dvh - 48px)); border: 10px solid #17251f; border-radius: 44px; overflow: hidden;
+}
+
+.more h2 { margin-top: 8px; }
+.more h2:not(:first-child) { margin-top: 32px; }
+.more ol { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 8px; max-width: 60ch; }
+.more details { margin-top: 24px; }
+.more summary { cursor: pointer; font-weight: 600; min-height: 44px; display: list-item; align-content: center; }
+.more .lines { list-style: none; padding: 0; gap: 2px; }
+.lines li { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 8px 10px; border-radius: 8px; }
+.lines li[aria-current] { background: #d5e4d9; }
+.lines p { margin: 0; }
+.lines .en { font-size: 15px; color: var(--soft); }
+
+@media (max-width: 860px) {
+  .page { padding: 20px 16px 48px; gap: 16px; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .intro h1 { font-size: 36px; }
+  .phone { grid-column: 1; grid-row: auto; position: relative; top: 0; height: min(640px, calc(100dvh - 84px)); border-width: 6px; border-radius: 32px; }
+  .player { position: sticky; top: 0; z-index: 1; gap: 10px; padding: 10px 0; background: var(--page); }
+  .player .play { padding: 8px 18px; }
+  .player progress { flex-basis: 40px; min-width: 40px; }
+}

@@ -36,13 +36,13 @@ Fill in the JSON:
   - "elder": the speaker calls the elder by name and asks them. Example: "दादी, चाय पियोगी?"
   - "someone_else": anyone else, even when the question is about the elder. Example: "दादी की चाय बनी क्या?" is asked to someone else.
   - "unclear": you cannot tell.
-- clear: false if the transcript is too short or too garbled to state the topic with confidence.
-- topic: one short, warm, simple Hindi sentence in Devanagari, at most 14 words, saying what the family is talking about. Name the subject that most lines are about, with its main detail. If they clearly left that subject for a new one and stayed on it, use the new one. Passing remarks, serving food and the question to the elder are not the topic.
+- clear: false if the transcript is too short or too garbled to state the topic with confidence. If you can tell the subject, it is true, even when you cannot tell who is talking.
+- topic: one short, warm, simple Hindi sentence in Devanagari, at most 14 words, saying what the family is talking about. Name the subject that most lines are about, with its main detail. If they clearly left that subject for a new one and stayed on it, use only the new one. Passing remarks, serving food and the question to the elder are not the topic.
 - quote_line: the number of the line that best shows that topic.
 
 Rules:
 - Never explain why something was funny, and never guess a joke or a feeling.
-- Never say who spoke unless the words themselves make it certain.
+- Never say who is talking, who did something, or whose something is, unless the words themselves make it certain. "मैं", "मैंने" and "मुझे" do not tell you who: people call each other by name, so "भैया, मैंने..." was said to भैया, not by him. Then write the topic without a person, like "नई साइकिल की बात हो रही है।", and never fill in "बच्चे", "भैया" or "परिवार".
 - Never add a fact that is not in the transcript. When unsure, set clear to false.`;
 
 /** https://docs.sarvam.ai/api/token-factory/chat-completions */

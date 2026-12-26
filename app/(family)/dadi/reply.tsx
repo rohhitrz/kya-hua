@@ -7,6 +7,8 @@ import css from "./dadi.module.css";
 const YES = "हाँ।";
 const NO = "नहीं।";
 const AGAIN = "फिर से बोलो।";
+/** The part of the table a reply needs. The sample dinner has its own. */
+export type Speaker = Pick<Table, "prepare" | "startReply" | "endReply" | "cancelReply" | "say">;
 const MAX_REPLY_MS = 14_000;
 
 type Step =
@@ -18,7 +20,7 @@ type Step =
   | { at: "said"; text: string };
 
 /** She answers by tap or by voice, and the phone says it aloud. Her voice is shown to her before it is spoken. */
-export function Reply({ table, canRecord, onBusy }: { table: Table; canRecord: boolean; onBusy: (busy: boolean) => void }) {
+export function Reply({ table, canRecord, onBusy }: { table: Speaker; canRecord: boolean; onBusy: (busy: boolean) => void }) {
   const [step, setStep] = useState<Step>({ at: "choose" });
   const limit = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
