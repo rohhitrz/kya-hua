@@ -19,10 +19,10 @@ export async function POST(req: Request) {
 
   const { called, others } = family(form?.get("elder"), form?.get("names"));
   try {
-    const names = [...called, ...others];
-    const text = await transcribe(pcm, { apiKey, names, signal: req.signal });
+    // Her own name is not passed as a hint: it makes Saaras hear "Dadi" in "दाई" or "daddy".
+    const text = await transcribe(pcm, { apiKey, names: others, signal: req.signal });
     // A piece that is nothing but names is what noise turns into. It tells her nothing, so drop it.
-    return Response.json({ text: onlyNames(text, names) ? "" : text });
+    return Response.json({ text: onlyNames(text, [...called, ...others]) ? "" : text });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "Something went wrong." }, { status: 502 });
   }

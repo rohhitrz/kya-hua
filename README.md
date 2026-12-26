@@ -24,8 +24,10 @@ It helps only elders who can read Hindi.
 |---|---|
 | Topic right | 30 of 30 |
 | Invented or wrong questions | 0 |
-| Questions to Dadi found | 17 of 18 |
-| Typical wait after tapping | 1.2 seconds (3 of 30 took more than 3) |
+| Questions to Dadi found | 15 of 18 |
+| Typical wait after tapping | 0.9 seconds (longest 1.4) |
+
+Her name is not given to Saaras as a hint word. With the hint it caught 17 of 18, but it also heard "Dadi" or "Amma" in 9 of 48 short clips of similar words such as "दाई" and "daddy". Without it, 0 of 48. Missing a question is better than inventing one.
 
 We used some of these scenes while building, so real family talk will be harder.
 

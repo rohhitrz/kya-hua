@@ -44,7 +44,7 @@ export async function POST(req: Request) {
         let tappedAt = 0;
         await listen(pcm, {
           apiKey,
-          names: [...elder.split(",").map((n) => n.trim()).filter(Boolean), ...others],
+          names: others, // not hers: as a hint it makes Saaras hear "Dadi" in "दाई" or "daddy"
           signal: stop.signal,
           onPartial: (text) => send({ type: "partial", text }),
           onFinal: (utterance) => {
