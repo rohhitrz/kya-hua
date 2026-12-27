@@ -4,6 +4,8 @@ Everyone at dinner laughs. Dadi can't hear well, so she smiles anyway. One tap s
 
 **Status, 27 December 2026:** day three. Dadi's one-button screen works with a live microphone, and she can answer by tap or by voice. The app now opens on a sample dinner anyone can try, with five questions for testers at the end. So far it has been tested only with computer-made voices. No real family or elder has tried it yet; that comes next.
 
+**[Try it live: kya-hua-flame.vercel.app](https://kya-hua-flame.vercel.app)** Opens on the sample dinner. No login, code or microphone needed.
+
 **[Watch the 53-second concept video](demo/kya-hua-concept.mp4)** (Hindi, with English subtitles). It is an animation of the finished idea, not a recording of the app. The narration is Sarvam Bulbul.
 
 ## Try the sample dinner
@@ -85,7 +87,7 @@ Before opening it on a phone or putting it online, set `FAMILY_CODE` (8 characte
 
 ## Put it online
 
-Import the repo in Vercel. The sample dinner works with no settings. For Dadi's screen, add `SARVAM_API_KEY` and `FAMILY_CODE` as environment variables and deploy again. `vercel.json` runs the server in Mumbai.
+The live site is on Vercel and redeploys on every push to `main`. To run your own, import the repo in Vercel. The sample dinner works with no settings. For Dadi's screen, add `SARVAM_API_KEY` and `FAMILY_CODE` as environment variables and deploy again. `vercel.json` runs the server in Mumbai.
 
 ## Privacy
 
