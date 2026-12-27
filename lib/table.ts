@@ -1,3 +1,4 @@
+import type { Lang } from "./languages";
 import { canHear, Cutter, rms } from "./pieces";
 import type { CatchUp } from "./types";
 
@@ -18,6 +19,9 @@ export type Trouble = "stopped" | "muted" | null;
 type Options = {
   elder: string;
   names: string;
+  /** The language at the table, and the one she reads and answers in. */
+  speaks: Lang;
+  reads: Lang;
   /** 0 to 1, ten times a second. */
   onLevel: (level: number) => void;
   onTrouble: (trouble: Trouble) => void;
@@ -155,7 +159,7 @@ export class Table {
 
   private async transcribe(piece: Piece) {
     if (!piece.pcm) return;
-    piece.trying ??= this.words(piece.pcm)
+    piece.trying ??= this.words(piece.pcm, this.o.speaks)
       .then((text) => {
         piece.text = text;
         piece.pcm = null;
@@ -164,11 +168,12 @@ export class Table {
     return piece.trying;
   }
 
-  private async words(pcm: Blob) {
+  private async words(pcm: Blob, lang: Lang) {
     const form = new FormData();
     form.set("pcm", pcm, "piece.pcm");
     form.set("elder", this.o.elder);
     form.set("names", this.o.names);
+    form.set("lang", lang);
     const { text } = await (await this.post("/api/hear", form)).json();
     return String(text ?? "");
   }
@@ -198,7 +203,7 @@ export class Table {
       .filter((p) => p.text)
       .map((p) => ({ text: p.text, start: p.startedAt / 1000, end: p.endedAt / 1000 }));
     if (!heard.length) return { clear: false, topic: "", quote: "", question: null, dropped: [] };
-    const asked = JSON.stringify({ heard, elder: this.o.elder, names: this.o.names, answered: this.answered });
+    const asked = JSON.stringify({ heard, elder: this.o.elder, names: this.o.names, speaks: this.o.speaks, reads: this.o.reads, answered: this.answered });
     const answer: CatchUp = await (await this.post("/api/answer", asked)).json();
     this.shown = answer.question?.heard ?? null;
     return answer;
@@ -215,36 +220,38 @@ export class Table {
     const chunks = this.reply ?? [];
     this.reply = null;
     if (!canHear(chunks.map(rms), this.room, 3)) return "";
-    return this.words(new Blob(chunks));
+    return this.words(new Blob(chunks), this.o.reads);
   }
 
   cancelReply() {
     this.reply = null;
   }
 
-  private voice(text: string) {
-    let voice = this.voices.get(text);
+  private voice(text: string, lang: Lang) {
+    const key = `${lang} ${text}`;
+    let voice = this.voices.get(key);
     if (!voice) {
-      voice = this.post("/api/speak", JSON.stringify({ text, elder: this.o.elder }))
+      voice = this.post("/api/speak", JSON.stringify({ text, lang, speaks: this.o.speaks, elder: this.o.elder }))
         .then((res) => res.arrayBuffer())
         .then((wav) => this.speaker.decodeAudioData(wav));
-      this.voices.set(text, voice);
-      voice.catch(() => this.voices.delete(text)); // so the next tap tries again
+      this.voices.set(key, voice);
+      voice.catch(() => this.voices.delete(key)); // so the next tap tries again
     }
     return voice;
   }
 
-  /** Fetches the short replies early, so they play the moment she taps. */
+  /** Fetches the short replies early, so they play the moment she taps. They are in the language of the table. */
   prepare(texts: string[]) {
-    for (const text of texts) void this.voice(text);
+    for (const text of texts) void this.voice(text, this.o.speaks);
   }
 
   /**
    * Says it aloud. Finishes when the phone has stopped speaking, and fails if a call or a locked screen cut it off.
+   * "lang": the one the text is in; the table hears it in its own.
    * "answers": this settles the question on her screen, so it is not shown again.
    */
-  async say(text: string, answers = true) {
-    const audio = await this.voice(text);
+  async say(text: string, lang: Lang, answers = true) {
+    const audio = await this.voice(text, lang);
     await inTime(this.speaker.resume(), RESUME_MS);
     this.send(this.cutter.flush(true));
     const at = Date.now() / 1000;

@@ -15,6 +15,8 @@
 .player progress::-webkit-progress-bar { background: #cfdad2; }
 .player progress::-webkit-progress-value { background: var(--leaf); }
 .player progress::-moz-progress-bar { background: var(--leaf); }
+.player .reads { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-weight: 600; }
+.reads select { min-height: 44px; max-width: 100%; padding: 6px 10px; border: 1px solid #7d8c83; border-radius: 8px; background: var(--card); color: inherit; font: inherit; font-weight: 400; }
 .time { font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .problem { flex-basis: 100%; margin: 0; color: var(--alert); font-weight: 600; }
 

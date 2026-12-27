@@ -2,7 +2,7 @@
 
 Everyone at dinner laughs. Dadi can't hear well, so she smiles anyway. One tap should tell her what the family is talking about, and whether someone asked her something.
 
-**Status, 27 December 2026:** day three. Dadi's one-button screen works with a live microphone, and she can answer by tap or by voice. The app now opens on a sample dinner anyone can try, with five questions for testers at the end. So far it has been tested only with computer-made voices. No real family or elder has tried it yet; that comes next.
+**Status, 27 December 2026:** day three. Dadi's one-button screen works with a live microphone, and she can answer by tap or by voice. The app now opens on a sample dinner anyone can try, with five questions for testers at the end. It works in 10 Indian languages and English. So far it has been tested only with computer-made voices. No real family or elder has tried it yet; that comes next.
 
 **[Try it live: kya-hua-flame.vercel.app](https://kya-hua-flame.vercel.app)** Opens on the sample dinner. No login, code or microphone needed.
 
@@ -27,7 +27,25 @@ Open `/dadi`, enter what the family calls her, and put the phone on the table.
 
 Audio is cut into pieces of 8 to 16 seconds at quiet moments, and each piece is sent to Saaras on its own. Each piece starts 2 seconds before the cut, because people pause right after "दादी," and a cut there can lose her name. With cuts forced around her name, this kept the question 40 of 40 times instead of 33. If the connection drops, the piece is kept and sent again when she taps. A piece is used only if a voice stands out from the background. In pure silence or heavy noise, Saaras can write a sensible sentence nobody said, so Dadi sees "ठीक से सुनाई नहीं दिया।" instead.
 
-It helps only elders who can read Hindi.
+It helps only elders who can read one of these languages.
+
+## Languages
+
+Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and English. The family picks two things: what they speak, and what she reads.
+
+- **Same language:** the app listens, writes and speaks in it.
+- **Different languages**, such as grandchildren who speak Hindi and a Paati who reads Tamil: Sarvam Translate puts the topic and the question in her language. The words that were really said stay on screen, untranslated. Her answer is spoken to the family in theirs. This adds about 1 to 2 seconds. You can try it on the sample dinner under “Dadi reads in”.
+
+The quote is not translated on purpose. In our trials on quick table talk, the translation sometimes changed who was meant (“brother” became “sister”).
+
+**Test on 27 December:** five scenes made with computer voices in each of the 10 languages other than Hindi (50 runs, light fan noise; Bengali, Marathi and Odia were run again after a last fix).
+
+| Check | Result |
+|---|---|
+| Questions to the elder found | 18 of 20 |
+| Invented questions | 0 of 30 |
+
+We wrote some name rules after seeing earlier failures on these same scenes, so expect lower results at a real table. The two misses were in Marathi and Odia. The topics looked right when translated back to English. The words on the screen were checked by Sarvam 105B, not yet by native speakers. Run it with `node --env-file=.env.local scripts/test-languages.mjs`.
 
 **Test on 26 December:** 15 scenes made with computer voices, each at two noise levels (30 runs).
 
@@ -70,6 +88,7 @@ It never explains a joke. The topic is a short summary. The quote and the questi
 | Saaras v4 | Turns live Hinglish table talk into text | `lib/table.ts`, `lib/transcribe.ts` |
 | Bulbul v4 Flash | Says Dadi's reply aloud | `lib/speak.ts` |
 | Sarvam 105B | Finds the topic and any question to Dadi | `lib/catchUp.ts` |
+| Sarvam Translate | Puts the topic, the question and her reply in the other language | `lib/translate.ts` |
 
 ## Run it
 
@@ -91,4 +110,4 @@ The live site is on Vercel and redeploys on every push to `main`. To run your ow
 
 ## Privacy
 
-Speech goes to Sarvam to be transcribed, and Dadi's replies go there to be spoken. This app doesn't store them. Dadi's screen keeps only about the last minute, in the phone's memory, and forgets it when you stop.
+Speech goes to Sarvam to be transcribed, and Dadi's replies go there to be spoken. If she reads another language, the topic, the question and her reply also go to Sarvam to be translated. This app doesn't store them. Dadi's screen keeps only about the last minute, in the phone's memory, and forgets it when you stop.

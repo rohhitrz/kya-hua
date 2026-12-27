@@ -7,8 +7,8 @@ export type CatchUp = {
   topic: string;
   /** Exact words from the transcript that best show what was being said. */
   quote: string;
-  /** A question put to the elder, or null. Only set when its exact words are in the transcript. */
-  question: { heard: string } | null;
+  /** A question put to the elder, or null. Only set when its exact words are in the transcript. "read": in her language, if that is another one. */
+  question: { heard: string; read?: string } | null;
   /** Set when the model claimed something the transcript does not contain. */
   dropped: string[];
 };

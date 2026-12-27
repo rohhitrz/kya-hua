@@ -1,11 +1,13 @@
-// Makes the sample dinner in public/sample and the saved answers in lib/sampleAnswers.json.
+// Makes the sample dinner in public/sample and the saved answers: lib/sampleAnswers.json in Hindi, and
+// public/sample/answers in the other languages Dadi can read. "--translate" makes only those.
 // The answers are what the app itself says for this recording, one for every second. None are edited by hand.
 // Run from the repo root (uses a few rupees of Sarvam credit, and needs ffmpeg):
 //   node --env-file=.env.local scripts/sample-dinner.mjs
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { catchUp } from "../lib/catchUp.ts";
+import { catchUp, inHerLanguage } from "../lib/catchUp.ts";
 import { family } from "../lib/family.ts";
+import { LANGS } from "../lib/languages.ts";
 import { CHUNK_MS, Cutter, rms } from "../lib/pieces.ts";
 import { ELDER, LINES, NAMES, REPLIES } from "../lib/sampleDinner.ts";
 import { speak } from "../lib/speak.ts";
@@ -35,6 +37,30 @@ async function patiently(work) {
       await wait(15_000);
     }
   }
+}
+
+// 5. The same answers for an elder who reads another language, through the step the app uses
+async function translateAnswers() {
+  const { answers } = JSON.parse(fs.readFileSync("lib/sampleAnswers.json", "utf8"));
+  fs.mkdirSync("public/sample/answers", { recursive: true });
+  for (const to of LANGS.filter((lang) => lang !== "hi")) {
+    const done = new Map(); // the same words are asked for once
+    const kinds = [...new Set(answers.map((a) => JSON.stringify([a.topic, a.question])))];
+    await each(kinds, async (kind) => {
+      const [topic, question] = JSON.parse(kind);
+      if (topic || question) done.set(kind, await patiently(() => inHerLanguage({ topic, question }, { apiKey, from: "hi", to, signal })));
+    });
+    const read = answers.map((a) => {
+      const got = done.get(JSON.stringify([a.topic, a.question]));
+      return got ? { ...a, ms: a.ms + got.ms, ...got.value } : a;
+    });
+    fs.writeFileSync(`public/sample/answers/${to}.json`, `${JSON.stringify(read)}\n`);
+    console.log("answers in", to);
+  }
+}
+if (process.argv.includes("--translate")) {
+  await translateAnswers();
+  process.exit();
 }
 
 // 1. The voices
@@ -180,3 +206,4 @@ const levels = Array.from({ length: Math.floor(pcm.length / size) }, (_, i) => {
 });
 const saved = { seconds, starts: starts.map((s) => Number(s.toFixed(1))), levels, answers };
 fs.writeFileSync("lib/sampleAnswers.json", `${JSON.stringify(saved)}\n`);
+await translateAnswers();

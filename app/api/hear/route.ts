@@ -1,5 +1,6 @@
 import { family, NO_KEY } from "@/lib/family";
 import { refuse } from "@/lib/guard";
+import { toLang } from "@/lib/languages";
 import { transcribe } from "@/lib/transcribe";
 
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   try {
     // Her own name is not passed as a hint: it makes Saaras hear "Dadi" in "दाई" or "daddy".
     // Nothing is filtered here: "दादी!" may be the start of a question, and "जी" may be her whole reply.
-    return Response.json({ text: await transcribe(pcm, { apiKey, names: others, signal: req.signal }) });
+    return Response.json({ text: await transcribe(pcm, { apiKey, names: others, lang: toLang(form?.get("lang")), signal: req.signal }) });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "Something went wrong." }, { status: 502 });
   }

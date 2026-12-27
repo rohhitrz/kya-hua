@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { htmlLang, LANGS, LANGUAGES, toLang, type Lang } from "@/lib/languages";
+import { buttonSize, SCREEN } from "@/lib/screenWords";
 import { Table, type Trouble } from "@/lib/table";
 import type { CatchUp } from "@/lib/types";
 import { Answer } from "./answer";
@@ -8,9 +10,19 @@ import css from "./dadi.module.css";
 
 const SAVED = "kya-hua-family";
 
+function Choose({ value, onChange }: { value: Lang; onChange: (lang: Lang) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(toLang(e.target.value))}>
+      {LANGS.map((lang) => <option key={lang} value={lang}>{LANGUAGES[lang].name === LANGUAGES[lang].own ? "English" : `${LANGUAGES[lang].own} · ${LANGUAGES[lang].name}`}</option>)}
+    </select>
+  );
+}
+
 export function DadiScreen() {
   const [elder, setElder] = useState("Dadi");
   const [names, setNames] = useState("");
+  const [speaks, setSpeaks] = useState<Lang>("hi");
+  const [reads, setReads] = useState<Lang>("hi");
   const [on, setOn] = useState(false);
   const [opening, setOpening] = useState(false);
   const [thinking, setThinking] = useState(false);
@@ -22,11 +34,15 @@ export function DadiScreen() {
   const screen = useRef<HTMLElement>(null);
   const attempt = useRef(0); // moves on at every start, stop and exit, so a late microphone is not kept
 
+  const words = SCREEN[reads];
+
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(SAVED) ?? "null");
       if (saved?.elder) setElder(saved.elder);
       if (saved?.names) setNames(saved.names);
+      setSpeaks(toLang(saved?.speaks));
+      setReads(toLang(saved?.reads ?? saved?.speaks));
     } catch {}
     return () => {
       attempt.current++;
@@ -35,12 +51,19 @@ export function DadiScreen() {
     };
   }, []);
 
+  /** Most families read what they speak, so the second choice follows the first until it is changed. */
+  function changeSpeaks(next: Lang) {
+    if (elder === LANGUAGES[speaks].elder) setElder(LANGUAGES[next].elder);
+    if (reads === speaks) setReads(next);
+    setSpeaks(next);
+  }
+
   async function start() {
     const mine = ++attempt.current;
     setProblem("");
     setOpening(true);
     try {
-      localStorage.setItem(SAVED, JSON.stringify({ elder, names }));
+      localStorage.setItem(SAVED, JSON.stringify({ elder, names, speaks, reads }));
     } catch {}
     try {
       table.current?.close();
@@ -48,6 +71,8 @@ export function DadiScreen() {
       const opened = await Table.open({
         elder,
         names,
+        speaks,
+        reads,
         onLevel: (level) => screen.current?.style.setProperty("--level", level.toFixed(2)),
         onTrouble: setTrouble,
       });
@@ -100,7 +125,7 @@ export function DadiScreen() {
   if (!on)
     return (
       <main className={css.setup}>
-        <h1 lang="hi">क्या हुआ?</h1>
+        <h1 lang={htmlLang(reads)}>{words.button}</h1>
         <p>
           Put this phone in the middle of the table. When she misses something, she taps one button and reads what the
           family is talking about.
@@ -111,10 +136,20 @@ export function DadiScreen() {
             void start();
           }}
         >
+          <div className={css.pair}>
+            <label>
+              The family speaks
+              <Choose value={speaks} onChange={changeSpeaks} />
+            </label>
+            <label>
+              She reads
+              <Choose value={reads} onChange={setReads} />
+            </label>
+          </div>
           <label>
             What does the family call her?
             <input value={elder} onChange={(e) => setElder(e.target.value)} maxLength={40} required autoComplete="off" />
-            <small>If there is more than one name, use commas: Dadi, Amma</small>
+            <small>If there is more than one name, use commas: {speaks === "hi" ? "Dadi, Amma" : `${LANGUAGES[speaks].elder}, Amma`}</small>
           </label>
           <label>
             Who else is at the table? (optional)
@@ -134,10 +169,10 @@ export function DadiScreen() {
   return (
     <main ref={screen} className={css.table} data-open={open} data-trouble={trouble !== null}>
       <div className={css.top}>
-        <p lang="hi" role="status">
-          {trouble === "muted" ? "माइक बंद है" : trouble === "stopped" ? "सुनना रुक गया है" : "घर की बातें सुन रहा है"}
+        <p lang={htmlLang(reads)} role="status">
+          {trouble === "muted" ? words.muted : trouble === "stopped" ? words.stopped : words.listening}
         </p>
-        <button className={css.stop} lang="hi" onClick={stop}>बंद करें</button>
+        <button className={css.stop} lang={htmlLang(reads)} onClick={stop}>{words.stop}</button>
       </div>
 
       {open && (
@@ -145,6 +180,8 @@ export function DadiScreen() {
           answer={answer}
           problem={problem}
           table={table.current}
+          speaks={speaks}
+          reads={reads}
           canRecord={!trouble}
           replying={replying}
           onReplying={setReplying}
@@ -153,10 +190,10 @@ export function DadiScreen() {
 
       <div className={css.press} hidden={replying}>
         {trouble ? (
-          <button className={css.big} lang="hi" disabled={opening} onClick={() => void start()}>फिर से सुनें</button>
+          <button className={css.big} style={buttonSize(reads)} lang={htmlLang(reads)} disabled={opening} onClick={() => void start()}>{words.resume}</button>
         ) : (
-          <button className={css.big} lang="hi" aria-busy={thinking} onClick={() => void tap()}>
-            {thinking ? "देख रहे हैं…" : "क्या हुआ?"}
+          <button className={css.big} style={buttonSize(reads)} lang={htmlLang(reads)} aria-busy={thinking} onClick={() => void tap()}>
+            {thinking ? words.thinking : words.button}
           </button>
         )}
       </div>
