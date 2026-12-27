@@ -2,15 +2,17 @@
 
 Everyone at dinner laughs. Dadi can't hear well, so she smiles anyway. One tap should tell her what the family is talking about, and whether someone asked her something.
 
-**Status, 26 December 2026:** day two. Dadi's one-button screen now works with a live microphone, and she can answer by tap or by voice. So far it has been tested only with computer-made voices; recordings of a real family table come next.
+**Status, 27 December 2026:** day three. Dadi's one-button screen works with a live microphone, and she can answer by tap or by voice. The app now opens on a sample dinner anyone can try, with five questions for testers at the end. So far it has been tested only with computer-made voices. No real family or elder has tried it yet; that comes next.
 
 **[Watch the 53-second concept video](demo/kya-hua-concept.mp4)** (Hindi, with English subtitles). It is an animation of the finished idea, not a recording of the app. The narration is Sarvam Bulbul.
 
 ## Try the sample dinner
 
-Open `/sample`. It needs no code, login or microphone. Play a 46-second dinner made with computer voices, tap **क्या हुआ?** at any moment, and answer the question Dadi is asked. What was really said is on the page, in Hindi and English, so you can check the answers.
+Open the app; it starts here (`/sample`). It needs no code, login or microphone. Play a 46-second dinner made with computer voices, tap **क्या हुआ?** at any moment, and answer the question Dadi is asked. What was really said is on the page, in Hindi and English, so you can check the answers.
 
 The answers were saved in advance, one for every second, by running this app's own code on the recording (`scripts/sample-dinner.mjs`). Nobody edited them. The page therefore uses no Sarvam credits and can't hit a rate limit. The recording went in directly, not through a microphone, so a real table is harder.
+
+**Trying it with an elder:** let them hold the phone, play the dinner and tap for themselves, without help. The five questions at the end (in Hindi and English) ask what they understood and whether they could read it. Their answers become a WhatsApp message that they choose to send; the app keeps nothing.
 
 ## Dadi's screen
 
@@ -50,7 +52,7 @@ We used these scenes while building, and chose the wording of the instructions t
 
 ## How the clip test works
 
-The page at `/` checks recorded clips and scores them.
+The page at `/test` checks recorded clips and scores them.
 
 1. Add clips of about 40 seconds, recorded with people who agreed.
 2. Each clip goes through the same cutting and checks as the live microphone.
@@ -77,9 +79,13 @@ cp .env.example .env.local   # then paste your key into .env.local
 npm run dev
 ```
 
-Open http://localhost:3210/sample for the sample dinner, http://localhost:3210/dadi for Dadi's screen, or http://localhost:3210 for the clip test. On a phone, the microphone works only over https.
+Open http://localhost:3210 for the sample dinner, http://localhost:3210/dadi for Dadi's screen, or http://localhost:3210/test for the clip test. On a phone, the microphone works only over https.
 
 Before opening it on a phone or putting it online, set `FAMILY_CODE` (8 characters or more) in `.env.local` or on the host, and restart. The sample dinner stays open to everyone, because it spends nothing. Everything else needs the code: each phone asks for it once and remembers it for 30 days. Without a code, the app opens only on the computer running `npm run dev`, so nobody else can spend your Sarvam credits. Calls are also limited per minute. The count is kept in memory, so on a host that runs several copies each copy has its own limit.
+
+## Put it online
+
+Import the repo in Vercel. The sample dinner works with no settings. For Dadi's screen, add `SARVAM_API_KEY` and `FAMILY_CODE` as environment variables and deploy again. `vercel.json` runs the server in Mumbai.
 
 ## Privacy
 

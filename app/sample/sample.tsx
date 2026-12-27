@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Answer } from "@/app/(family)/dadi/answer";
 import dadi from "@/app/(family)/dadi/dadi.module.css";
@@ -7,6 +8,7 @@ import type { Speaker } from "@/app/(family)/dadi/reply";
 import saved from "@/lib/sampleAnswers.json";
 import { LINES, REPLIES } from "@/lib/sampleDinner";
 import type { CatchUp } from "@/lib/types";
+import { Feedback } from "./feedback";
 import css from "./sample.module.css";
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
@@ -111,8 +113,8 @@ export function SampleDinner() {
   return (
     <main className={css.page}>
       <header className={css.intro}>
-        <h1>Sample dinner</h1>
-        <p className={css.label}>Made with computer voices. This is not a real family.</p>
+        <h1>Kya Hua?</h1>
+        <p className={css.label}>A sample dinner made with computer voices. This is not a real family.</p>
         <p>
           Dadi is hard of hearing. When everyone laughs and she misses it, she taps one button, <span lang="hi">क्या हुआ?</span> (“What
           happened?”), and reads what they are talking about.
@@ -180,14 +182,20 @@ export function SampleDinner() {
           </ol>
         </details>
 
+        <Feedback />
+
         <h2>What is real here</h2>
         <p>
           The answers are what this app said for this recording, saved for every second of it, with the time each one took. Nobody
-          edited them. They are saved so that this page always works, and nothing you do here is sent anywhere.
+          edited them. They are saved so that this page always works, and it sends nothing anywhere unless you
+          choose to send your answers above.
         </p>
         <p>
           The app listened to the recording directly, not through a microphone, so a real table is harder. On the real screen Dadi can
           also answer in her own voice.
+        </p>
+        <p>
+          <Link href="/dadi">Open the real screen</Link>. It listens to a real table through the microphone, and needs the family code.
         </p>
       </div>
     </main>

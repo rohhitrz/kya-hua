@@ -6,7 +6,7 @@ const mukta = Mukta({ subsets: ["devanagari", "latin"], weight: ["400", "600", "
 
 export const metadata: Metadata = {
   title: "Kya Hua?",
-  description: "Can Sarvam follow a real family dinner?",
+  description: "One tap tells Dadi, who is hard of hearing, what the family is talking about.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
