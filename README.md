@@ -1,12 +1,14 @@
 # Kya Hua?
 
-Everyone at dinner laughs. Dadi can't hear well, so she smiles anyway. One tap should tell her what the family is talking about, and whether someone asked her something.
+Everyone at the table laughs. Dadi laughs too, but she did not hear the joke. She has asked "what happened?" so many times that now she just smiles.
+
+Kya Hua? is for her, and for anyone who finds it hard to hear at a full table. The phone sits on the table, and everyone knows it is listening. One tap tells her what the family is talking about and whether someone asked her something, and she can answer.
 
 **Status, 29 December 2026:** working and online. Dadi taps one button, reads what the family is talking about, and answers by tap or by voice. It works in 10 Indian languages and English. It has been tested on a real Android phone with one real voice, and in all its languages with computer-made voices. No real family dinner or elder has tried it yet.
 
 **[Try it live: kya-hua-flame.vercel.app](https://kya-hua-flame.vercel.app)** Opens on the sample dinner. No login, code or microphone needed.
 
-**[Watch the 80-second demo](https://kya-hua-flame.vercel.app/demo.mp4).** Most of it is the live app on a real Android phone: a question she answers with one tap, one she answers in her own voice, and the same talk read in Tamil. Pauses and side comments are cut. The waits for an answer in the Hindi parts are not. The Tamil phone part has no sound from the table. The last part, her spoken answer in Tamil, was recorded on a computer with computer-made voices.
+**[Watch the 96-second demo](https://kya-hua-flame.vercel.app/demo.mp4).** Most of it is the live app on a real Android phone: a question she answers with one tap, one she answers in her own voice, and the same talk read in Tamil. Pauses and side comments are cut. The waits for an answer in the Hindi parts are not. The Tamil phone part has no sound from the table. The last part, her spoken answer in Tamil, was recorded on a computer with computer-made voices.
 
 There is also a [53-second concept video](demo/kya-hua-concept.mp4) from the first day. It is an animation of the idea, not the app.
 
