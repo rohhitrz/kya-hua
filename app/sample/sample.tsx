@@ -25,6 +25,8 @@ export function SampleDinner() {
   const voice = useRef<HTMLAudioElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   const settled = useRef(false); // she has answered the question
+  const dinners = useRef(0); // moves on when they start the dinner over
+  const speaking = useRef<Promise<void>>(Promise.resolve()); // one reply at a time
   const tapped = useRef(0); // moves on at every tap and restart, so a late answer is not shown
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
@@ -69,7 +71,8 @@ export function SampleDinner() {
       if (next !== "hi") {
         const res = await fetch(`/sample/answers/${next}.json`);
         if (!res.ok) throw new Error();
-        list = await res.json();
+        const read: Saved[] = await res.json();
+        list = read.map((a, i) => (a.topic ? { ...a, topicSaid: saved.answers[i].topic } : a));
       }
       if (tapped.current !== mine) return;
       answers.current = list;
@@ -81,6 +84,7 @@ export function SampleDinner() {
 
   function restart() {
     tapped.current++;
+    dinners.current++;
     settled.current = false;
     voice.current?.pause();
     setThinking(false);
@@ -103,6 +107,7 @@ export function SampleDinner() {
     setAnswer({
       clear: found?.clear ?? false,
       topic: found?.topic ?? "",
+      topicSaid: found?.topicSaid,
       quote: found?.quote ?? "",
       question: settled.current ? null : (found?.question ?? null),
       dropped: [],
@@ -120,8 +125,14 @@ export function SampleDinner() {
         const player = voice.current;
         const table = dinner.current;
         if (!player || !table) return;
+        const mine = dinners.current;
+        // Another reply can still be playing if they changed the language and tapped again.
+        const before = speaking.current;
+        let over = () => {};
+        speaking.current = new Promise((done) => (over = done));
+        await before;
+        if (dinners.current !== mine) return over();
         const goOn = !table.paused;
-        const mine = tapped.current; // changes if they start the dinner over
         table.pause();
         try {
           player.src = REPLIES[text];
@@ -130,9 +141,10 @@ export function SampleDinner() {
             player.onended = player.onpause = () => done();
             player.onerror = () => fail(new Error("The reply could not play."));
           });
-          if (answers && tapped.current === mine) settled.current = true;
+          if (answers && player.ended && dinners.current === mine) settled.current = true;
         } finally {
-          if (goOn && table.paused && tapped.current === mine) void table.play().catch(() => {});
+          if (goOn && table.paused && dinners.current === mine) void table.play().catch(() => {});
+          over();
         }
       },
     }),

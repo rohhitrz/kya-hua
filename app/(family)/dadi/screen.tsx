@@ -1,22 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { htmlLang, LANGS, LANGUAGES, toLang, type Lang } from "@/lib/languages";
+import { htmlLang, LANGUAGES, toLang, type Lang } from "@/lib/languages";
 import { buttonSize, SCREEN } from "@/lib/screenWords";
 import { Table, type Trouble } from "@/lib/table";
 import type { CatchUp } from "@/lib/types";
+import { Choose, NameHelp } from "../choose";
 import { Answer } from "./answer";
 import css from "./dadi.module.css";
 
 const SAVED = "kya-hua-family";
-
-function Choose({ value, onChange }: { value: Lang; onChange: (lang: Lang) => void }) {
-  return (
-    <select value={value} onChange={(e) => onChange(toLang(e.target.value))}>
-      {LANGS.map((lang) => <option key={lang} value={lang}>{LANGUAGES[lang].name === LANGUAGES[lang].own ? "English" : `${LANGUAGES[lang].own} · ${LANGUAGES[lang].name}`}</option>)}
-    </select>
-  );
-}
 
 export function DadiScreen() {
   const [elder, setElder] = useState("Dadi");
@@ -150,6 +143,7 @@ export function DadiScreen() {
             What does the family call her?
             <input value={elder} onChange={(e) => setElder(e.target.value)} maxLength={40} required autoComplete="off" />
             <small>If there is more than one name, use commas: {speaks === "hi" ? "Dadi, Amma" : `${LANGUAGES[speaks].elder}, Amma`}</small>
+            <NameHelp typed={elder} speaks={speaks} />
           </label>
           <label>
             Who else is at the table? (optional)

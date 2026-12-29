@@ -1,5 +1,7 @@
 import { LANGUAGES, type Lang } from "./languages.ts";
-import { ABOUT, ABOUT_ENDINGS, CALLING, ELDERS, HONOURS, KIN, OPENERS, YOU } from "./names.ts";
+import {
+  ABOUT, ABOUT_ENDINGS, ALSO_STARTS, ASKING, BEFORE_YOU, CALLING, ELDERS, HEY, HONOURS, KIN, OPENERS, REPORTED, WANTS, YOU, YOU_DO,
+} from "./names.ts";
 import { translate } from "./translate.ts";
 import type { CatchUp, Utterance } from "./types";
 
@@ -59,11 +61,14 @@ export async function catchUp(
   const called = o.elder.split(",").map((n) => n.trim()).filter(Boolean);
   const { answered, speaks = "hi", reads = speaks } = o;
   const read = (us: Utterance[]) =>
-    joinCall(toLines(joinPieces(us.map((u) => u.text), called, o.names)), called, o.names);
+    joinCall(toLines(joinPieces(us.map((u) => u.text), called, o.names, us.map((u, i) => overlaps(us[i - 1], u)))), called, o.names);
   const heard = dropStrayNames(utterances, [...called, ...o.names]);
   const beforeReply = (u: Utterance) => !!answered && u.end !== null && u.end <= answered.at;
-  const old = read(heard.filter(beforeReply)); // read apart: her reply came in between
-  const lines = [...old, ...read(heard.filter((u) => !beforeReply(u)))];
+  // Read apart: her reply came in between.
+  const parts = [heard.filter(beforeReply), heard.filter((u) => !beforeReply(u))];
+  const [old, since] = parts.map(read);
+  const lines = [...old, ...since];
+  const times = [...lineTimes(old, parts[0]), ...lineTimes(since, parts[1])];
   if (!lines.length) return UNCLEAR;
 
   const base = process.env.SARVAM_BASE_URL ?? "https://api.sarvam.ai";
@@ -98,37 +103,68 @@ export async function catchUp(
   } catch {
     throw new Error("Sarvam 105B did not return valid JSON.");
   }
-  const answer = checked(raw, lines, called, o.names, answered ? { heard: answered.heard, lines: old.length } : null);
+  const answer = checked(raw, lines, called, o.names, answered ? { ...answered, lines: old.length } : null, times);
   return inHerLanguage(answer, { apiKey: o.apiKey, from: speaks, to: reads, signal: o.signal });
 }
 
 /**
  * For an elder who reads another language than the family speaks. The topic is written in the language of the table
- * first, because asked for another language directly, the model made up details ("a monkey doll").
- * The quote stays as it was said.
+ * first, because asked for another language directly, the model made up details ("a monkey doll"). Asked only to translate
+ * the topic, it was worse than Sarvam Translate: it copied the example in its instructions, or made the doll a person.
+ * The quote stays as it was said. If one translation fails, that part stays in the language of the table; if none works, this fails.
  */
 export async function inHerLanguage(answer: CatchUp, o: Parameters<typeof translate>[1]): Promise<CatchUp> {
   if (o.from === o.to) return answer;
   const { topic, question } = answer;
-  const [topicRead, read] = await Promise.all([topic && translate(topic, o), question && translate(question.heard, o)]);
-  return { ...answer, topic: topicRead, question: question && read ? { ...question, read } : question };
+  const work = [topic && translate(topic, o), question && translate(question.heard, o)];
+  const done = await Promise.allSettled(work);
+  const failed = done.filter((d) => d.status === "rejected");
+  if (failed.length && failed.length === work.filter(Boolean).length) throw failed[0].reason;
+  const [topicRead, read] = done.map((d) => (d.status === "fulfilled" ? d.value : ""));
+  return { ...answer, topic: topicRead || topic, ...(topicRead && { topicSaid: topic }), question: question && read ? { ...question, read } : question };
 }
 
-/** The last question she replied to, and when, on the same clock as the utterances. */
-export type Answered = { heard: string; at: number };
+/** The last question she replied to, when it was said, and when she replied. On the same clock as the utterances. */
+export type Answered = { heard: string; said?: number | null; at: number };
+
+/** Without times, pieces are taken to follow each other as usual. After a gap, the same word twice is no repeat. */
+const overlaps = (before: Utterance | undefined, u: Utterance) =>
+  !before || before.end === null || u.start === null || before.end - u.start > 0.5;
+
+/** About when each line ended: a word halfway through a piece was said about halfway through its audio. */
+function lineTimes(lines: string[], utterances: Utterance[]) {
+  const said = utterances.flatMap(({ text, start, end }) =>
+    wordsOf(text).map((word, i, all) => ({ word, at: start === null || end === null ? null : start + ((i + 1) / all.length) * (end - start) })));
+  let from = 0;
+  return lines.map((line) => {
+    const words = wordsOf(line);
+    let best = { at: 0, run: 0 };
+    for (let at = from; at < said.length; at++) {
+      let run = 0;
+      while (run < words.length && said[at + run]?.word === words[run]) run++;
+      if (run > best.run) best = { at, run };
+    }
+    if (!best.run) return null;
+    from = best.at + best.run;
+    return said[from - 1].at;
+  });
+}
 
 const CALL_PAUSE = 3; // seconds
+const SHORT_PIECE = 5; // seconds: live pieces are 8 or longer, unless something ended them early
 
 /**
  * A piece that is nothing but names is usually what noise turns into. It is kept only when speech follows
- * straight after, because "दादी!" / "चाय पियोगी?" can land in two pieces.
+ * straight after, because "दादी!" / "चाय पियोगी?" can land in two pieces. In a long piece it goes: a real call at its end
+ * is heard again at the start of the next piece, and an earlier one was not followed by speech.
  */
 export function dropStrayNames(utterances: Utterance[], people: string[]) {
   const kept: Utterance[] = [];
   for (const u of [...utterances].reverse()) {
     const next = kept[0];
     const follows = next && (next.start === null || u.end === null || next.start - u.end <= CALL_PAUSE);
-    if (!onlyNames(u.text, people) || (wordsOf(u.text).length && follows)) kept.unshift(u);
+    const long = u.start !== null && u.end !== null && u.end - u.start > SHORT_PIECE;
+    if (!onlyNames(u.text, people) || (wordsOf(u.text).length && follows && !long)) kept.unshift(u);
   }
   return kept;
 }
@@ -140,8 +176,9 @@ export const toLines = (transcript: string) =>
 const NEAR_CUT = 12; // words: 2 s of fast talk
 
 /** Each piece repeats the last 2 s of the one before. Finds the repeated words and keeps them once. */
-export function joinPieces(texts: string[], called: string[], others: string[] = []) {
-  return texts.reduce((before, next) => {
+export function joinPieces(texts: string[], called: string[], others: string[] = [], overlap: boolean[] = []) {
+  return texts.reduce((before, next, n) => {
+    if (overlap[n] === false) return `${before}\n${next}`;
     const a = before.split(/(?<=\s)/);
     const b = next.split(/(?<=\s)/);
     const key = (w: string) => wordsOf(w).join("");
@@ -158,8 +195,11 @@ export function joinPieces(texts: string[], called: string[], others: string[] =
     // One matching word is enough only right at the cut.
     if (!run || (run === 1 && i < a.length - 2)) return `${before}\n${next}`;
     // The next piece heard these words with more after them, so its version wins, unless it lost her name.
-    const names = (words: string[]) => words.some((w) => spellings(called).includes(key(w)));
+    const name = (w: string) => spellings(called).includes(key(w));
+    const names = (words: string[]) => words.some(name);
     const lost = names(a.slice(i + run)) && !names(b.slice(j + run, j + run + 4));
+    // Only the next piece heard her name, just before the repeated words: "पापा को दो" / "दादी, दो रोटी दूँ?".
+    if (names(b.slice(0, j))) return `${before}\n${next}`;
     if (!lost) return a.slice(0, i).join("") + b.slice(j).join("");
     const rest = b.slice(j + run).join("");
     return `${before.trimEnd()}${callsAnother(rest, called, others) ? "\n" : " "}${rest}`;
@@ -181,7 +221,7 @@ export function joinCall(lines: string[], called: string[], others: string[] = [
       call = line;
     } else {
       const start = call.replace(/[^\p{L}\p{M}\p{N}]+$/u, "");
-      if (call && line.toLowerCase().startsWith(start.toLowerCase())) call = ""; // heard twice
+      if (call && wordsOf(call).every((w, i) => w === words[i])) call = ""; // heard twice
       else if (call && (callsAnother(line, called, others) || (!spellings(called).includes(words[0]) && isPerson(words[0], others)))) {
         out.push(call);
         call = "";
@@ -197,39 +237,52 @@ export function joinCall(lines: string[], called: string[], others: string[] = [
 /**
  * The model only points at lines, so every quote and question is the exact words heard.
  * A question stands only if the elder is called by name in that line or the one before.
- * "answered": the question she last replied to, and how many of the lines came before her reply.
+ * "answered": the question she last replied to, when it was said, and how many of the lines came before her reply.
+ * "times": about when each line ended.
  */
 export function checked(
   raw: Record<string, unknown>,
   lines: string[],
   called: string[],
   others: string[] = [],
-  answered: { heard: string; lines: number } | null = null,
+  answered: { heard: string; said?: number | null; lines: number } | null = null,
+  times: (number | null)[] = [],
 ): CatchUp {
   const at = (n: unknown) => (typeof n === "number" ? lines[n - 1] : undefined);
   const dropped: string[] = [];
 
   const asked = (Array.isArray(raw.questions) ? raw.questions : []).filter((q) => q?.asked_to === "elder");
   // Her reply settled that question and the ones before it. The same words said again after her reply are new.
-  const settled = asked
-    .filter((q) => answered && q.line <= answered.lines && sameQuestion(at(q.line) ?? "", answered.heard, called))
-    .reduce((last, q) => Math.max(last, q.line), 0);
+  // Only the closest match: "आप कॉफ़ी पियोगी?" is still open after she answers "आप चाय पियोगी?".
+  const said = answered?.said ?? null;
+  const time = (n: number) => times[n - 1] ?? null;
+  let settled = 0;
+  let closest = 0;
+  for (let n = 1; answered && n <= answered.lines; n++) {
+    if (said !== null && time(n) !== null && Math.abs(time(n)! - said) > SAME_PIECE) continue; // another question, like it
+    const close = likeness(at(n) ?? "", answered.heard, called);
+    if (close && close >= closest) [settled, closest] = [n, close];
+  }
+  // Written so differently this time that no line matches: then what was said up to that moment is settled.
+  if (answered && said !== null && !settled)
+    for (let n = 1; n <= answered.lines; n++) if (time(n) !== null && time(n)! <= said) settled = n;
 
   let question: CatchUp["question"] = null;
+  let askedAt: number | null = null;
   for (const q of asked) {
     if (q.line <= settled) continue;
     const heard = at(q.line);
     // Her name in the line itself decides; otherwise look one line back ("दादी, सुनो। चाय पियोगी?").
     const toHer = (line: string) =>
       callsElder(line, called) ?? (!callsAnother(line, called, others) && callsElder(at(q.line - 1) ?? "", called));
-    if (heard && toHer(heard)) question = { heard };
+    if (heard && toHer(heard)) [question, askedAt] = [{ heard }, time(q.line)];
     else dropped.push(`Question: ${heard ?? "(no such line)"}`);
   }
 
   const topic = typeof raw.topic === "string" ? raw.topic.trim() : "";
   const quote = at(raw.quote_line) ?? "";
   const clear = raw.clear === true && topic !== "" && quote !== "";
-  return { clear, topic: clear ? topic : "", quote: clear ? quote : "", question, dropped };
+  return { clear, topic: clear ? topic : "", quote: clear ? quote : "", question, ...(askedAt !== null && { askedAt }), dropped };
 }
 
 const KNOWN = new Set([...Object.keys(ELDERS), ...Object.values(ELDERS).flat()].map((n) => n.normalize("NFC")));
@@ -269,12 +322,26 @@ function callsAnother(line: string, called: string[], others: string[]) {
   );
 }
 
-/** The same question can come back a little longer when its audio is heard again: a tap can stop at "चाय पियो", mid-word. */
-function sameQuestion(a: string, b: string, called: string[]) {
+/** A question's time can shift by this much when a longer piece is heard than at the tap: 16 s, and 2 s of overlap. */
+const SAME_PIECE = 18;
+
+/** The consonants of an Indian word. Saaras can spell one word two ways: "पियोगी" and "पीओगी". Letters sit at the same places in every script here. */
+const consonants = (word: string) =>
+  [...word].filter((c) => /\p{L}/u.test(c) && c > "\u0900" && (c.codePointAt(0)! & 0x7f) > 0x14 && ![0x2f, 0x35].includes(c.codePointAt(0)! & 0x7f)).join("");
+const sameWord = (v: string, w: string) =>
+  v.startsWith(w) || w.startsWith(v) || (consonants(v).length > 1 && consonants(v) === consonants(w));
+
+/**
+ * 0: not the same question. Higher is closer. The same one can come back a little longer when its audio is heard again:
+ * a tap can stop at "चाय पियो", mid-word.
+ */
+function likeness(a: string, b: string, called: string[]) {
   const words = (s: string) => new Set(wordsOf(s).filter((w) => !spellings(called).includes(w)));
   const [x, y] = [words(a), words(b)];
-  const shared = [...x].filter((w) => [...y].some((v) => v.startsWith(w) || w.startsWith(v))).length;
-  return x.size && y.size ? shared / Math.min(x.size, y.size) >= 0.6 : x.size === y.size;
+  const shared = [...x].filter((w) => [...y].some((v) => sameWord(v, w))).length;
+  if (!x.size || !y.size) return x.size === y.size ? 1 : 0;
+  const ofShorter = shared / Math.min(x.size, y.size);
+  return ofShorter >= 0.6 ? ofShorter + shared / Math.max(x.size, y.size) : 0;
 }
 
 /** Also true for the stray "अम्मा।" Saaras can write when it hears only noise. */
@@ -288,6 +355,16 @@ const BARE_IS_ABOUT = /[\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Sc
 const endsAbout = (word: string, name: string) =>
   name.length > 1 && word.startsWith(name) && ABOUT_ENDINGS.has(word.slice(name.length));
 
+/** Her bare name, then "you", with no pause: "Grandma do you want tea?", "ಅಜ್ಜಿ ನಿಮಗೆ ಟೀ ಬೇಕಾ?". It must open the line. */
+function asksYou(before: string[], after: string[], pauseBefore: boolean) {
+  const opens = !before.length || (before.every((w) => OPENERS.has(w)) && (pauseBefore || (before.length === 1 && HEY.has(before[0]))));
+  if (!opens || after.some((w) => REPORTED.test(w))) return false;
+  const you = after.indexOf("you");
+  if (you >= 0) return after.slice(0, you).every((w) => BEFORE_YOU.has(w));
+  if (YOU_DO.has(after[0])) return true;
+  return YOU.includes(after[0]) && WANTS.has(after.filter((w) => !ASKING.has(w)).at(-1)!);
+}
+
 /** true: spoken to her. false: spoken about her. undefined: she is not named. */
 function callsElder(line: string, called: string[]): boolean | undefined {
   const names = spellings(called);
@@ -298,6 +375,10 @@ function callsElder(line: string, called: string[]): boolean | undefined {
   if (!found.length) return words.some((w) => names.some((n) => endsAbout(w, n))) ? false : undefined;
   // Said after her name: a pause or the end of the line, or a word.
   const pauses = [...plainText(line).matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map((m) => !/^\s*[\p{L}\p{N}]/u.test(plainText(line).slice(m.index + m[0].length)));
-  const calling = (i: number) => !BARE_IS_ABOUT.test(words[i]) || CALLING.has(words[i]) || pauses[i];
-  return found.some((i) => calling(i) && !ABOUT.has(words[i + (HONOURS.includes(words[i + 1]) ? 2 : 1)]));
+  return found.some((i) => {
+    const end = HONOURS.includes(words[i + 1]) ? i + 1 : i; // "అమ్మమ్మ గారు, ..."
+    const calling = !BARE_IS_ABOUT.test(words[i]) || CALLING.has(words[i]) || pauses[end] || asksYou(words.slice(0, i), words.slice(end + 1), pauses[i - 1]);
+    const next = words[end + 1];
+    return calling && (!ABOUT.has(next) || (pauses[end] && ALSO_STARTS.has(next)));
+  });
 }

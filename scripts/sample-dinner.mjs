@@ -1,5 +1,5 @@
 // Makes the sample dinner in public/sample and the saved answers: lib/sampleAnswers.json in Hindi, and
-// public/sample/answers in the other languages Dadi can read. "--translate" makes only those.
+// public/sample/answers in the other languages Dadi can read. "--translate" makes only those ("--translate ta te": only these two).
 // The answers are what the app itself says for this recording, one for every second. None are edited by hand.
 // Run from the repo root (uses a few rupees of Sarvam credit, and needs ffmpeg):
 //   node --env-file=.env.local scripts/sample-dinner.mjs
@@ -43,12 +43,17 @@ async function patiently(work) {
 async function translateAnswers() {
   const { answers } = JSON.parse(fs.readFileSync("lib/sampleAnswers.json", "utf8"));
   fs.mkdirSync("public/sample/answers", { recursive: true });
-  for (const to of LANGS.filter((lang) => lang !== "hi")) {
+  const only = process.argv.slice(2).filter((lang) => LANGS.includes(lang));
+  for (const to of LANGS.filter((lang) => lang !== "hi" && (!only.length || only.includes(lang)))) {
     const done = new Map(); // the same words are asked for once
     const kinds = [...new Set(answers.map((a) => JSON.stringify([a.topic, a.question])))];
     await each(kinds, async (kind) => {
       const [topic, question] = JSON.parse(kind);
-      if (topic || question) done.set(kind, await patiently(() => inHerLanguage({ topic, question }, { apiKey, from: "hi", to, signal })));
+      if (topic || question) done.set(kind, await patiently(async () => {
+        const got = await inHerLanguage({ topic, question }, { apiKey, from: "hi", to, signal });
+        if ((topic && !got.topicSaid) || (question && !got.question.read)) throw new Error("one translation failed");
+        return got;
+      }));
     });
     const read = answers.map((a) => {
       const got = done.get(JSON.stringify([a.topic, a.question]));

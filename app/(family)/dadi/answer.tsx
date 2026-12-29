@@ -29,7 +29,13 @@ export function Answer({ answer, problem, table, speaks, reads, canRecord, reply
       ) : (
         <>
           {/* While she replies, only the question and her reply are on screen. */}
-          {!replying && <p className={css.topic}>{answer?.clear ? answer.topic : words.unheard}</p>}
+          {!replying && (
+            <p className={css.topic} lang={answer?.clear && speaks !== reads && !answer.topicSaid ? htmlLang(speaks) : undefined}>
+              {answer?.clear ? answer.topic : words.unheard}
+            </p>
+          )}
+          {/* A translation can be a little wrong, so the family can check it. */}
+          {!replying && answer?.clear && answer.topicSaid && <p className={css.small} lang={htmlLang(speaks)}>{answer.topicSaid}</p>}
           {!replying && answer?.clear && <blockquote lang={htmlLang(speaks)}>“{answer.quote}”</blockquote>}
           {asked && (
             <div className={css.asked}>

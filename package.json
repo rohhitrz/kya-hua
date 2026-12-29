@@ -6,7 +6,7 @@
     "node": ">=20.9"
   },
   "scripts": {
-    "dev": "next dev -p 3210",
+    "dev": "next dev -H localhost -p 3210",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit"

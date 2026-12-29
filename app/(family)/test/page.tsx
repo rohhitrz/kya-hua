@@ -2,8 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toPcm } from "@/lib/audio";
+import { htmlLang, LANGUAGES, type Lang } from "@/lib/languages";
+import { SCREEN } from "@/lib/screenWords";
 import type { CatchUp, StreamEvent, Utterance } from "@/lib/types";
 import { invented, MAX_SECONDS, missed, needsMark, NEEDED, verdict, type Marked } from "@/lib/verdict";
+import { Choose, NameHelp } from "../choose";
 
 type Clip = {
   id: string;
@@ -20,6 +23,9 @@ type Clip = {
   topicRight: boolean | null;
   questionRight: boolean | null;
   error: string;
+  /** The languages it was tested in. */
+  speaks: Lang;
+  reads: Lang;
 };
 
 const RECORD_SECONDS = 40;
@@ -28,15 +34,20 @@ let recordingEndsAt = 0;
 const BLANK = {
   heard: [], answer: null, hearingMs: 0, thinkingMs: 0,
   topicRight: null, questionRight: null, error: "",
-};
+} satisfies Partial<Clip>;
 
 export default function TableTest() {
   const [elder, setElder] = useState("Dadi, Amma");
   const [names, setNames] = useState("");
+  const [speaks, setSpeaks] = useState<Lang>("hi");
+  const [reads, setReads] = useState<Lang>("hi");
+  const [starting, setStarting] = useState(false);
   const [clips, setClips] = useState<Clip[]>([]);
   const [problem, setProblem] = useState("");
   const [left, setLeft] = useState<number | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
+  const attempt = useRef(0); // moves on at every recording and when the page closes, so a late microphone is not kept
+  const busy = useRef(false);
   const count = useRef(0);
 
   const patch = (id: string, change: Partial<Clip> | ((c: Clip) => Partial<Clip>)) =>
@@ -53,7 +64,7 @@ export default function TableTest() {
         if (seconds < 1) throw new Error("That clip is shorter than one second.");
         setClips((all) => [
           ...all,
-          { id: crypto.randomUUID(), name, url: URL.createObjectURL(blob), pcm, seconds, asked: null, status: "ready", ...BLANK },
+          { id: crypto.randomUUID(), name, url: URL.createObjectURL(blob), pcm, seconds, asked: null, status: "ready", speaks, reads, ...BLANK },
         ]);
       } catch (e) {
         setProblem(`${name}: ${e instanceof Error ? e.message : "could not be added."}`);
@@ -61,19 +72,43 @@ export default function TableTest() {
     }
   }
 
+  /** As on Dadi's screen: the second choice follows the first until it is changed. */
+  function changeSpeaks(next: Lang) {
+    if (elder === (speaks === "hi" ? "Dadi, Amma" : LANGUAGES[speaks].elder)) setElder(next === "hi" ? "Dadi, Amma" : LANGUAGES[next].elder);
+    if (reads === speaks) setReads(next);
+    setSpeaks(next);
+  }
+
+  useEffect(
+    () => () => {
+      attempt.current++;
+      if (recorder.current?.state === "recording") recorder.current.stop();
+      recorder.current?.stream.getTracks().forEach((t) => t.stop());
+    },
+    [],
+  );
+
   async function record() {
+    if (busy.current) return; // a second click while the microphone opens
+    busy.current = true;
+    setStarting(true);
+    const mine = ++attempt.current;
     setProblem("");
+    let stream: MediaStream | undefined;
     try {
       // Browser clean-up is off so the test hears the room as it really is.
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
       });
+      const tracks = stream.getTracks();
+      if (attempt.current !== mine) return tracks.forEach((t) => t.stop());
       const r = new MediaRecorder(stream);
       const parts: Blob[] = [];
       r.ondataavailable = (e) => parts.push(e.data);
       r.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
+        tracks.forEach((t) => t.stop());
         recorder.current = null;
+        if (attempt.current !== mine) return; // the page was closed
         setLeft(null);
         void add([{ blob: new Blob(parts, { type: r.mimeType }), name: `Recording ${++count.current}` }]);
       };
@@ -82,7 +117,12 @@ export default function TableTest() {
       recordingEndsAt = Date.now() + RECORD_SECONDS * 1000;
       setLeft(RECORD_SECONDS);
     } catch {
+      stream?.getTracks().forEach((t) => t.stop());
+      recorder.current = null;
       setProblem("The microphone is blocked. Allow it in the browser, or add audio files instead.");
+    } finally {
+      busy.current = false;
+      setStarting(false);
     }
   }
 
@@ -98,12 +138,14 @@ export default function TableTest() {
 
   async function run(clip: Clip) {
     const { id } = clip;
-    patch(id, { ...BLANK, status: "listening" });
+    patch(id, { ...BLANK, status: "listening", speaks, reads });
     try {
       const form = new FormData();
       form.set("pcm", clip.pcm, "clip.pcm");
       form.set("elder", elder);
       form.set("names", names);
+      form.set("speaks", speaks);
+      form.set("reads", reads);
       const res = await fetch("/api/catch-up", { method: "POST", body: form });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null);
@@ -157,8 +199,17 @@ export default function TableTest() {
 
       <section className="setup" aria-label="Setup">
         <label>
+          The family speaks
+          <Choose value={speaks} onChange={changeSpeaks} />
+        </label>
+        <label>
+          She reads
+          <Choose value={reads} onChange={setReads} />
+        </label>
+        <label>
           What is she called at home?
           <input value={elder} onChange={(e) => setElder(e.target.value)} maxLength={40} />
+          <NameHelp typed={elder} speaks={speaks} />
         </label>
         <label>
           Names said at the table (optional)
@@ -178,7 +229,7 @@ export default function TableTest() {
             />
           </label>
           {left === null ? (
-            <button onClick={() => void record()}>Record {RECORD_SECONDS} seconds</button>
+            <button disabled={starting} onClick={() => void record()}>Record {RECORD_SECONDS} seconds</button>
           ) : (
             <button className="recording" onClick={() => recorder.current?.stop()}>
               Stop recording ({left}s left)
@@ -271,7 +322,7 @@ function Result({ clip: c, who, patch, retry }: { clip: Clip; who: string; patch
     <div className="result">
       <div className="heard">
         <h3>{c.status === "listening" ? "Listening" : "What Sarvam heard"}</h3>
-        <p lang="hi">
+        <p lang={htmlLang(c.speaks)}>
           {c.heard.map((u, i) => <span key={i}>{u.text} </span>)}
           {!c.heard.length && (c.status === "done" ? "Nothing." : "…")}
         </p>
@@ -282,10 +333,16 @@ function Result({ clip: c, who, patch, retry }: { clip: Clip; who: string; patch
           <p className="partial">{c.status === "thinking" ? "Tapped. Working it out…" : "Taps when the clip ends"}</p>
         ) : (
           <>
-            <p className="topic" lang="hi">{c.answer.clear ? c.answer.topic : "ठीक से सुनाई नहीं दिया।"}</p>
-            {c.answer.clear && <blockquote lang="hi">{c.answer.quote}</blockquote>}
+            <p className="topic" lang={htmlLang(c.reads)}>{c.answer.clear ? c.answer.topic : SCREEN[c.reads].unheard}</p>
+            {c.answer.clear && c.answer.topicSaid && <p className="time" lang={htmlLang(c.speaks)}>{c.answer.topicSaid}</p>}
+            {c.answer.clear && <blockquote lang={htmlLang(c.speaks)}>{c.answer.quote}</blockquote>}
             {c.answer.question && (
-              <p className="asked" lang="hi">
+              <p className="asked" lang={htmlLang(c.answer.question.read ? c.reads : c.speaks)}>
+                “{c.answer.question.read ?? c.answer.question.heard}”
+              </p>
+            )}
+            {c.answer.question?.read && (
+              <p className="time" lang={htmlLang(c.speaks)}>
                 “{c.answer.question.heard}”
               </p>
             )}

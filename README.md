@@ -38,16 +38,16 @@ Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Tel
 - **Same language:** the app listens, writes and speaks in it.
 - **Different languages**, such as grandchildren who speak Hindi and a Paati who reads Tamil: Sarvam Translate puts the topic and the question in her language. The words that were really said stay on screen, untranslated. Her answer is spoken to the family in theirs. This adds about 1 to 2 seconds. You can try it on the sample dinner under “Dadi reads in”.
 
-The quote is not translated on purpose. In our trials on quick table talk, the translation sometimes changed who was meant (“brother” became “sister”).
+The quote is not translated on purpose. In our trials on quick table talk, the translation sometimes changed who was meant (“brother” became “sister”). The translated topic can be a little wrong too: “Sunday fair” (मेला) often became “Sunday market”, and a name can be left out. We tried Sarvam 105B for this instead, but it made worse mistakes. So the topic as first written, and the words really said, stay below it for the family to check.
 
-**Test on 27 December:** five scenes made with computer voices in each of the 10 languages other than Hindi (50 runs, light fan noise; Bengali, Marathi and Odia were run again after a last fix).
+**Test on 27 December, run again on 28 December after fixes, with the same totals:** five scenes made with computer voices in each of the 10 languages other than Hindi (50 runs, light fan noise; Bengali, Marathi and Odia were run again after a last fix).
 
 | Check | Result |
 |---|---|
 | Questions to the elder found | 18 of 20 |
 | Invented questions | 0 of 30 |
 
-We wrote some name rules after seeing earlier failures on these same scenes, so expect lower results at a real table. The two misses were in Marathi and Odia. The topics looked right when translated back to English. The words on the screen were checked by Sarvam 105B, not yet by native speakers. Run it with `node --env-file=.env.local scripts/test-languages.mjs`.
+We wrote some name rules after seeing earlier failures on these same scenes, so expect lower results at a real table. The two misses were in Marathi and Odia. The topics looked right when translated back to English. The words on the screen were checked by Sarvam 105B, not yet by native speakers. Run it with `node --env-file=.env.local scripts/test-languages.mjs`. The rules around the model have their own offline check, which is free: `node scripts/test-rules.mjs`.
 
 **Test on 26 December:** 15 scenes made with computer voices, each at two noise levels (30 runs).
 
@@ -76,7 +76,7 @@ We used these scenes while building, and chose the wording of the instructions t
 
 The page at `/test` checks recorded clips and scores them.
 
-1. Add clips of about 40 seconds, recorded with people who agreed.
+1. Choose what the family speaks and what she reads, then add clips of about 40 seconds, recorded with people who agreed.
 2. Each clip goes through the same cutting and checks as the live microphone.
 3. When the clip ends, the app acts as if Dadi had tapped "Kya hua?" and shows what she would see.
 4. You mark the answer right or wrong. The page says pass or fail.
@@ -104,7 +104,7 @@ npm run dev
 
 Open http://localhost:3210 for the sample dinner, http://localhost:3210/dadi for Dadi's screen, or http://localhost:3210/test for the clip test. On a phone, the microphone works only over https.
 
-Before opening it on a phone or putting it online, set `FAMILY_CODE` (8 characters or more) in `.env.local` or on the host, and restart. The sample dinner stays open to everyone, because it spends nothing. Everything else needs the code: each phone asks for it once and remembers it for 30 days. Without a code, the app opens only on the computer running `npm run dev`, so nobody else can spend your Sarvam credits. Calls are also limited per minute. The count is kept in memory, so on a host that runs several copies each copy has its own limit.
+Before opening it on a phone or putting it online, set `FAMILY_CODE` (8 characters or more) in `.env.local` or on the host, and restart. The sample dinner stays open to everyone, because it spends nothing. Everything else needs the code: each phone asks for it once and remembers it for 30 days. Without a code, the app opens only on the computer running `npm run dev`, so nobody else can spend your Sarvam credits. For the same reason it listens on localhost only; with a code set, `npm run dev -- -H 0.0.0.0` opens it to your network. Calls are also limited per minute. The count is kept in memory, so on a host that runs several copies each copy has its own limit.
 
 ## Put it online
 

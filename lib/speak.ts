@@ -1,18 +1,16 @@
 import { codeOf, LANGUAGES, type Lang } from "./languages.ts";
+import { ELDERS, MEN } from "./names.ts";
 
-const MEN = [
-  "dada", "dadu", "dadoo", "nana", "nanu", "nanoo", "papa", "baba", "babu", "pita", "bapu", "abba", "abbu", "appa", "ajoba",
-  "tau", "chacha", "kaka", "दादा", "दादू", "नाना", "नानू", "पापा", "बाबा", "बाबू", "पिता", "बापू", "अब्बा", "अब्बू", "अप्पा",
-  "आजोबा", "ताऊ", "चाचा", "काका",
-  "thatha", "tata", "tatayya", "thathayya", "ajja", "appooppan", "muthachan", "jejebapa", "grandpa", "dad",
-  "দাদু", "নানা", "নানু", "বাবা", "ঠাকুরদা", "দাদাভাই", "દાદા", "નાના", "બાપુજી", "પપ્પા", "ಅಜ್ಜ", "ತಾತ", "ಅಪ್ಪ",
-  "അപ്പൂപ്പൻ", "മുത്തച്ഛൻ", "മുത്തശ്ശൻ", "അച്ഛൻ", "ଜେଜେବାପା", "ଜେଜେ", "ଅଜା", "ਦਾਦਾ", "ਨਾਨਾ", "ਬਾਊਜੀ", "ਪਾਪਾ",
-  "தாத்தா", "அப்பா", "తాత", "తాతయ్య", "నాన్న",
-];
+/** Every way to write the men in names.ts, and some that are only typed. */
+const MAN = new Set([
+  ...MEN.flatMap((name) => [name, ...ELDERS[name]]),
+  ...["dadoo", "nanoo", "babu", "pita", "bapu", "abba", "abbu", "tau", "chacha", "kaka", "अप्पा", "बाबू", "पिता", "बापू", "अब्बा", "अब्बू",
+    "ताऊ", "चाचा", "काका", "ঠাকুরদা", "മുത്തശ്ശൻ", "അച്ഛൻ", "ଅଜା", "నాన్న"].map((n) => n.normalize("NFC")),
+]);
 
 /** Also true for "Dada ji", "dadaji" and "Ramesh Dada". */
 const isMan = (name: string) =>
-  name.normalize("NFC").toLowerCase().split(/[\s.-]+/).some((w) => MEN.includes(w) || MEN.includes(w.replace(/(ji|jee|जी|ਜੀ|જી)$/, "")));
+  name.normalize("NFC").toLowerCase().split(/[\s.-]+/).some((w) => MAN.has(w) || MAN.has(w.replace(/(ji|jee|जी|ਜੀ|જી)$/, "")));
 
 /** Her words -> speech, with Bulbul. https://docs.sarvam.ai/api-reference/text-to-speech/convert */
 export async function speak(text: string, o: { apiKey: string; called: string[]; lang?: Lang; signal: AbortSignal }) {

@@ -15,7 +15,7 @@ h1 { margin: 0; font-size: 56px; line-height: 1; letter-spacing: -0.02em; }
 header p { max-width: 60ch; margin: 12px 0 0; color: var(--soft); }
 h2 { margin: 0; font-size: 24px; line-height: 1.2; }
 h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--soft); }
-button, .button, input { font: inherit; color: inherit; }
+button, .button, input, select { font: inherit; color: inherit; }
 button, .button {
   min-height: 44px; padding: 8px 18px; border: 1px solid var(--ink); border-radius: 8px;
   background: transparent; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center;
@@ -30,7 +30,7 @@ button:focus-visible, input:focus-visible, .button:focus-within { outline: 3px s
 .quiet { border-color: transparent; padding: 8px 10px; text-decoration: underline; text-underline-offset: 3px; }
 .setup { display: grid; grid-template-columns: 1fr 1.6fr; gap: 16px 20px; }
 .setup > label { display: grid; gap: 4px; font-weight: 600; }
-.setup input:not([type="file"]) { min-height: 44px; padding: 8px 12px; border: 1px solid #8a988f; border-radius: 8px; background: var(--card); font-weight: 400; min-width: 0; }
+.setup input:not([type="file"]), .setup select { min-height: 44px; padding: 8px 12px; border: 1px solid #8a988f; border-radius: 8px; background: var(--card); font-weight: 400; min-width: 0; }
 .add { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; }
 .button { position: relative; overflow: hidden; }
 .button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

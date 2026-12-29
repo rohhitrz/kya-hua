@@ -9,6 +9,7 @@ const ROOM_CHUNKS = 100;
 const ECHO_MS = 300; // the room keeps ringing after the phone stops speaking
 const MUTED_CHUNKS = 50; // 5 s of exact zeros: the microphone is switched off
 
+const ANSWER_MS = 28_000; // the server may need 23 s: 15 for Sarvam 105B or Bulbul, and 8 to translate
 const RESUME_MS = 3_000;
 const LATE_MS = 2_000; // how far past its length a reply may run before we call it interrupted
 
@@ -35,6 +36,22 @@ const inTime = <T>(work: Promise<T>, ms: number) => {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 };
 
+/** AbortSignal.any does this, but iPhones before iOS 17.4 do not have it. */
+export function stopsWith(off: AbortSignal, ms: number) {
+  const both = new AbortController();
+  const stop = () => {
+    clearTimeout(timer);
+    both.abort(off.reason);
+  };
+  const timer = setTimeout(() => {
+    off.removeEventListener("abort", stop);
+    both.abort(new DOMException("The server took too long. Try again.", "TimeoutError"));
+  }, ms);
+  if (off.aborted) stop();
+  else off.addEventListener("abort", stop, { once: true });
+  return both.signal;
+}
+
 /** Listens to the table from the moment the family presses start until they press stop. */
 export class Table {
   private cutter = new Cutter();
@@ -45,8 +62,8 @@ export class Table {
   private room: number[] = []; // loudness of the last 10 s
   private reply: Int16Array<ArrayBuffer>[] | null = null; // set while she is speaking her reply
   private speaking = false;
-  private shown: string | null = null; // the question on her screen
-  private answered: { heard: string; at: number } | null = null; // the last one she replied to, and when
+  private shown: { heard: string; said: number | null } | null = null; // the question on her screen
+  private answered: { heard: string; said: number | null; at: number } | null = null; // the last one she replied to, and when
   private voices = new Map<string, Promise<AudioBuffer>>();
   private trouble: Trouble = null;
   private watch: ReturnType<typeof setInterval> | undefined;
@@ -182,7 +199,7 @@ export class Table {
     const res = await fetch(url, {
       method: "POST",
       body,
-      signal: AbortSignal.any([this.off.signal, AbortSignal.timeout(20_000)]),
+      signal: stopsWith(this.off.signal, ANSWER_MS),
     });
     if (res.ok) return res;
     const data = await res.json().catch(() => null);
@@ -205,7 +222,7 @@ export class Table {
     if (!heard.length) return { clear: false, topic: "", quote: "", question: null, dropped: [] };
     const asked = JSON.stringify({ heard, elder: this.o.elder, names: this.o.names, speaks: this.o.speaks, reads: this.o.reads, answered: this.answered });
     const answer: CatchUp = await (await this.post("/api/answer", asked)).json();
-    this.shown = answer.question?.heard ?? null;
+    this.shown = answer.question && { heard: answer.question.heard, said: answer.askedAt ?? null };
     return answer;
   }
 
@@ -266,7 +283,7 @@ export class Table {
       });
       source.start();
       await inTime(ended, audio.duration * 1000 + LATE_MS);
-      if (answers && this.shown) this.answered = { heard: this.shown, at };
+      if (answers && this.shown) this.answered = { ...this.shown, at };
       await new Promise((done) => setTimeout(done, ECHO_MS));
     } finally {
       source.disconnect(); // so a cut-off reply does not play later

@@ -1,6 +1,7 @@
 import { catchUp } from "@/lib/catchUp";
 import { family } from "@/lib/family";
 import { refuse } from "@/lib/guard";
+import { toLang } from "@/lib/languages";
 import { Cutter } from "@/lib/pieces";
 import { transcribe } from "@/lib/transcribe";
 import type { StreamEvent, Utterance } from "@/lib/types";
@@ -34,6 +35,8 @@ export async function POST(req: Request) {
   const bytes = await file.arrayBuffer();
   const samples = new Int16Array(bytes, 0, bytes.byteLength >> 1);
   const { called, others } = family(form?.get("elder"), form?.get("names"));
+  const speaks = toLang(form?.get("speaks"));
+  const reads = toLang(form?.get("reads") ?? speaks);
 
   const stop = new AbortController();
   req.signal.addEventListener("abort", () => stop.abort());
@@ -53,7 +56,7 @@ export async function POST(req: Request) {
         }
         const last = cutter.flush();
         const hear = async ({ pcm, end }: (typeof pieces)[number]): Promise<Utterance> => ({
-          text: await transcribe(new Blob([pcm]), { apiKey, names: others, signal: stop.signal }),
+          text: await transcribe(new Blob([pcm]), { apiKey, names: others, lang: speaks, signal: stop.signal }),
           start: end - pcm.length / RATE,
           end,
         });
@@ -67,7 +70,7 @@ export async function POST(req: Request) {
 
         const utterances = heard.filter((u) => u.text);
         for (const utterance of utterances) send({ type: "final", utterance });
-        const answer = await catchUp(utterances, { apiKey, elder: called.join(","), names: others, signal: stop.signal });
+        const answer = await catchUp(utterances, { apiKey, elder: called.join(","), names: others, speaks, reads, signal: stop.signal });
         send({
           type: "answer",
           answer,

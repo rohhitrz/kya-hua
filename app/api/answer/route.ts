@@ -28,7 +28,7 @@ export async function POST(req: Request) {
 
   const { called, others } = family(body.elder, body.names);
   const at = seconds(body.answered?.at);
-  const answered = at === null ? null : { heard: String(body.answered.heard ?? "").slice(0, 2000), at };
+  const answered = at === null ? null : { heard: String(body.answered.heard ?? "").slice(0, 2000), said: seconds(body.answered.said), at };
   try {
     const answer = await catchUp(heard.map(utterance), {
       apiKey, elder: called.join(","), names: others, speaks: toLang(body.speaks), reads: toLang(body.reads ?? body.speaks), answered, signal: req.signal,
