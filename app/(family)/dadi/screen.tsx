@@ -30,6 +30,7 @@ export function DadiScreen() {
   const words = SCREEN[reads];
 
   useEffect(() => {
+    void fetch("/table-mic.js").catch(() => {}); // ready before they press start: next.config.ts lets the browser keep it
     try {
       const saved = JSON.parse(localStorage.getItem(SAVED) ?? "null");
       if (saved?.elder) setElder(saved.elder);

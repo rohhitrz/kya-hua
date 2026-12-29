@@ -2,11 +2,11 @@
 
 Everyone at dinner laughs. Dadi can't hear well, so she smiles anyway. One tap should tell her what the family is talking about, and whether someone asked her something.
 
-**Status, 28 December 2026:** working and online. Dadi taps one button, reads what the family is talking about, and answers by tap or by voice. It works in 10 Indian languages and English. So far it has been tested only with computer-made voices. No real family or elder has tried it yet.
+**Status, 29 December 2026:** working and online. Dadi taps one button, reads what the family is talking about, and answers by tap or by voice. It works in 10 Indian languages and English. It has been tested on a real Android phone with one real voice, and in all its languages with computer-made voices. No real family dinner or elder has tried it yet.
 
 **[Try it live: kya-hua-flame.vercel.app](https://kya-hua-flame.vercel.app)** Opens on the sample dinner. No login, code or microphone needed.
 
-**[Watch the 77-second demo](https://kya-hua-flame.vercel.app/demo.mp4).** This is the real `/dadi` screen, recorded live on a computer: a Hindi dinner, then the same dinner for an elder who reads and answers in Tamil. The answers and the waits are the app's own. The voices are computer made and were fed in as the microphone, so a real table is harder. The dinner stops after her tap so the screen is easy to follow.
+**[Watch the 80-second demo](https://kya-hua-flame.vercel.app/demo.mp4).** Most of it is the live app on a real Android phone: a question she answers with one tap, one she answers in her own voice, and the same talk read in Tamil. Pauses and side comments are cut. The waits for an answer in the Hindi parts are not. The Tamil phone part has no sound from the table. The last part, her spoken answer in Tamil, was recorded on a computer with computer-made voices.
 
 There is also a [53-second concept video](demo/kya-hua-concept.mp4) from the first day. It is an animation of the idea, not the app.
 
